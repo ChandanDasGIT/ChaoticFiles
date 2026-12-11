@@ -4,6 +4,7 @@
 #include "pathbar/pathbar.h"
 
 #include <cerrno>
+#include <cmath>
 #include <chrono>
 #include <cstring>
 #include <dirent.h>
@@ -18,6 +19,14 @@ namespace {
 
 constexpr std::size_t kBufferSize = 1024 * 1024;
 constexpr std::int64_t kReportEveryMs = 80;
+constexpr std::int64_t kSpeedSampleMs = 1000;
+constexpr std::int64_t kFirstGuessMs = 2000;
+constexpr double kNewSpeedWeight = 0.3;      // how much the latest second counts against the speed so far
+
+std::int64_t nowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 std::string join(const std::string& folder, const std::string& name)
 {
@@ -59,6 +68,31 @@ void copyUserAttributes(int from, int to)
 
 } // namespace
 
+std::optional<std::uint64_t> TimeLeft::update(std::int64_t now, std::uint64_t done, std::uint64_t total)
+{
+    if (!m_start) {
+        m_start = now;
+        m_sampleTime = now;
+        m_sampleDone = done;
+        return std::nullopt;
+    }
+    if (now - m_sampleTime >= kSpeedSampleMs) {
+        const double speed = static_cast<double>(done - m_sampleDone) / static_cast<double>(now - m_sampleTime);
+        m_bytesPerMs = m_bytesPerMs > 0 ? m_bytesPerMs * (1 - kNewSpeedWeight) + speed * kNewSpeedWeight : speed;
+        m_sampleTime = now;
+        m_sampleDone = done;
+    }
+    if (now - *m_start < kFirstGuessMs || m_bytesPerMs <= 0 || done >= total) return std::nullopt;
+    return static_cast<std::uint64_t>(std::ceil(static_cast<double>(total - done) / m_bytesPerMs / 1000));
+}
+
+void TimeLeft::skip(std::int64_t milliseconds)
+{
+    if (!m_start) return;
+    *m_start += milliseconds;
+    m_sampleTime += milliseconds;
+}
+
 Transfer::Transfer(TransferKind kind, std::vector<std::string> sources, std::string destination, Events events)
     : m_kind(kind), m_sources(std::move(sources)), m_destination(std::move(destination)), m_events(std::move(events))
 {
@@ -81,19 +115,21 @@ void Transfer::setPaused(bool paused)
 
 bool Transfer::shouldStop()
 {
+    const std::int64_t before = nowMs();
     std::unique_lock lock(m_pauseLock);
     m_resume.wait(lock, [this] { return !m_paused; });
+    m_timeLeft.skip(nowMs() - before);
     return m_cancelled;
 }
 
 void Transfer::report(const std::string& name, bool force)
 {
     if (!m_events.progress) return;
-    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const std::int64_t now = nowMs();
     if (!force && now - m_lastReport < kReportEveryMs) return;
     m_lastReport = now;
     m_progress.currentName = name;
+    m_progress.secondsLeft = m_timeLeft.update(now, m_progress.bytesDone, m_progress.bytesTotal);
     m_events.progress(m_progress);
 }
 
@@ -167,7 +203,9 @@ Transfer::Decision Transfer::resolveConflict(const std::string& source, std::str
     if (m_answerForAll) {
         choice = *m_answerForAll;
     } else if (m_events.conflict) {
+        const std::int64_t asked = nowMs();
         const ConflictAnswer answer = m_events.conflict(source, target);
+        m_timeLeft.skip(nowMs() - asked);
         choice = answer.choice;
         if (answer.applyToAll) m_answerForAll = choice;
     }

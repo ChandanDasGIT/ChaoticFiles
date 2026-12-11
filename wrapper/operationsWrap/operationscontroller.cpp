@@ -214,7 +214,7 @@ void OperationsController::transfer(TransferKind kind, const QStringList& paths,
     events.progress = [this, id, handleSlot](const TransferProgress& p) {
         const double share = p.bytesTotal ? double(p.bytesDone) / double(p.bytesTotal)
                            : p.filesTotal ? double(p.filesDone) / double(p.filesTotal) : 0;
-        const QString detail = QStringLiteral("%1 of %2  %3").arg(qs(Format::size(p.bytesDone)), qs(Format::size(p.bytesTotal)), qs(p.currentName));
+        const QString detail = qs(Format::copyProgress(p.bytesDone, p.bytesTotal, p.secondsLeft, p.currentName));
         if (*handleSlot) toUi(**handleSlot, [this, id, detail, share] { update(id, detail, share); });
     };
     events.conflict = [this, id, handleSlot](const std::string& source, const std::string& target) {

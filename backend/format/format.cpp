@@ -74,4 +74,20 @@ std::string itemCount(std::size_t count)
     return number(count) + (count == 1 ? " item" : " items");
 }
 
+std::string timeLeft(std::uint64_t seconds)
+{
+    if (seconds < 10) return "A few seconds left";
+    if (seconds < 55) return "About " + std::to_string((seconds + 4) / 5 * 5) + " seconds left";
+    const std::uint64_t minutes = (seconds + 30) / 60;
+    if (minutes < 60) return "About " + std::to_string(minutes) + " min left";
+    const std::uint64_t hours = minutes / 60, rest = minutes % 60;
+    return "About " + std::to_string(hours) + " h" + (rest ? " " + std::to_string(rest) + " min" : std::string()) + " left";
+}
+
+std::string copyProgress(std::uint64_t done, std::uint64_t total, std::optional<std::uint64_t> secondsLeft, const std::string& name)
+{
+    const std::string sizes = size(done) + " of " + size(total);
+    return secondsLeft ? sizes + "  " + name + "  " + timeLeft(*secondsLeft) : sizes + "  " + name;
+}
+
 } // namespace Format

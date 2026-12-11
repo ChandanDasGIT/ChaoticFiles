@@ -767,6 +767,55 @@ static void noPartFiles(const fs::path& folder)
         CHECK(item.path().filename().string().rfind(".chaoticfiles-part", 0) != 0);
 }
 
+static void testTimeLeft()
+{
+    // nothing until two seconds have gone by, then what is left at the speed so far
+    TimeLeft steady;
+    CHECK(!steady.update(0, 0, 100'000));
+    CHECK(!steady.update(1000, 10'000, 100'000));
+    CHECK(steady.update(2000, 20'000, 100'000) == 8u);              // 10 kB a second, 80 kB to go
+    CHECK(steady.update(3000, 30'000, 100'000) == 7u);
+    CHECK(!steady.update(10'000, 100'000, 100'000));                 // finished: no guess
+
+    // time spent paused does not count, so the guess stays the same afterwards
+    TimeLeft paused;
+    paused.update(0, 0, 100'000);
+    paused.update(1000, 10'000, 100'000);
+    CHECK(paused.update(2000, 20'000, 100'000) == 8u);
+    paused.skip(60'000);
+    CHECK(paused.update(63'000, 30'000, 100'000) == 7u);
+    TimeLeft notSkipped;                                             // the same without skip: far too slow
+    notSkipped.update(0, 0, 100'000);
+    notSkipped.update(1000, 10'000, 100'000);
+    notSkipped.update(2000, 20'000, 100'000);
+    CHECK(notSkipped.update(63'000, 30'000, 100'000) > 7u);
+
+    // a sudden change of speed moves the guess only part of the way
+    TimeLeft changing;
+    changing.update(0, 0, 1'000'000);
+    changing.update(1000, 10'000, 1'000'000);
+    changing.update(2000, 20'000, 1'000'000);
+    const auto before = changing.update(2500, 25'000, 1'000'000);
+    const auto after = changing.update(3000, 120'000, 1'000'000);   // 100 kB in the last second
+    CHECK(before && after && *after < *before);
+    CHECK(*after > 880'000 / 100'000);                               // but not as low as the new speed alone
+
+    // a copy that stalls from the start has no guess
+    TimeLeft stalled;
+    stalled.update(0, 0, 100);
+    stalled.update(1500, 0, 100);
+    CHECK(!stalled.update(3000, 0, 100));
+
+    // the words
+    CHECK(Format::timeLeft(0) == "A few seconds left" && Format::timeLeft(9) == "A few seconds left");
+    CHECK(Format::timeLeft(10) == "About 10 seconds left" && Format::timeLeft(23) == "About 25 seconds left");
+    CHECK(Format::timeLeft(54) == "About 55 seconds left" && Format::timeLeft(55) == "About 1 min left");
+    CHECK(Format::timeLeft(150) == "About 3 min left" && Format::timeLeft(3569) == "About 59 min left");
+    CHECK(Format::timeLeft(3600) == "About 1 h left" && Format::timeLeft(3600 + 25 * 60) == "About 1 h 25 min left");
+    CHECK(Format::copyProgress(1024, 2048, 150, "a.mkv") == "1.0 KiB of 2.0 KiB  a.mkv  About 3 min left");
+    CHECK(Format::copyProgress(1024, 2048, std::nullopt, "a.mkv") == "1.0 KiB of 2.0 KiB  a.mkv");
+}
+
 static void testTransfer(const fs::path& root)
 {
     const fs::path from = root / "from", to = root / "to";
@@ -798,11 +847,13 @@ static void testTransfer(const fs::path& root)
     // the same, with progress reported to the end
     reset();
     std::uint64_t lastDone = 0, total = 0;
+    bool guessed = false;
     Transfer::Events counting;
-    counting.progress = [&](const TransferProgress& p) { lastDone = p.bytesDone; total = p.bytesTotal; };
+    counting.progress = [&](const TransferProgress& p) { lastDone = p.bytesDone; total = p.bytesTotal; guessed = guessed || p.secondsLeft; };
     Transfer counted(TransferKind::Copy, {item("folder")}, dest, counting);
     counted.run();
     CHECK(total == 4 && lastDone == 4);
+    CHECK(!guessed);                                                     // too quick for a guess
 
     // conflicts: skip leaves the old file, overwrite replaces it, keep both makes a second
     reset();
@@ -1109,57 +1160,6 @@ static void testDefaultApps(const fs::path& root)
     else unsetenv("XDG_DATA_HOME");
 }
 
-static void testFolderIcons(const fs::path& root)
-{
-    CHECK(FolderIcons::make("music", "green") == "music;green");
-    CHECK(FolderIcons::make("", "") == "");
-    CHECK(FolderIcons::iconOf("music;green") == "music" && FolderIcons::colorOf("music;green") == "green");
-    CHECK(FolderIcons::iconOf(";green") == "" && FolderIcons::colorOf(";green") == "green");
-    CHECK(FolderIcons::iconOf("music") == "music" && FolderIcons::colorOf("music") == "");
-
-    const fs::path work = root / "foldericons";
-    fs::create_directories(work / "plain");
-    fs::create_directories(work / "styled" / "inside");
-    touch(work / "file.txt");
-    fs::create_directory_symlink(work / "styled", work / "link");
-
-    CHECK(FolderIcons::read((work / "plain").string()).empty());
-    const Outcome saved = FolderIcons::write((work / "styled").string(), "music;green");
-    if (!saved.ok) {                       // the temporary folder is on a filesystem without attributes
-        std::printf("skipped folder icon tests: %s\n", saved.error.c_str());
-        return;
-    }
-    CHECK(FolderIcons::read((work / "styled").string()) == "music;green");
-    CHECK(FolderIcons::read((work / "link").string()) == "music;green");
-
-    CHECK(FolderIcons::write((work / "file.txt").string(), "star;red").ok);    // a file is skipped, not changed
-    CHECK(FolderIcons::read((work / "file.txt").string()).empty());
-    CHECK(!FolderIcons::write((work / "missing").string(), "star;red").ok);
-
-    // it shows in a listing, and a change counts as a change
-    const auto find = [&work](const std::string& name) {
-        for (Entry& entry : listDirectory(work.string(), {}).entries)
-            if (entry.name == name) return entry;
-        return Entry();
-    };
-    Entry before = find("styled");
-    CHECK(before.customIcon == "music;green");
-    CHECK(find("link").customIcon == "music;green");
-    CHECK(find("plain").customIcon.empty());
-
-    // it follows a rename, and a copy of the folder keeps it
-    fs::rename(work / "styled", work / "renamed");
-    CHECK(FolderIcons::read((work / "renamed").string()) == "music;green");
-    fs::create_directories(work / "copies");
-    Transfer copy(TransferKind::Copy, {(work / "renamed").string()}, (work / "copies").string(), {});
-    copy.run();
-    CHECK(FolderIcons::read((work / "copies" / "renamed").string()) == "music;green");
-
-    CHECK(FolderIcons::write((work / "renamed").string(), "").ok);
-    CHECK(FolderIcons::read((work / "renamed").string()).empty());
-    Entry after = find("renamed");
-    after.name = before.name;
-    after.path = before.path;
 static void testFolderViews(const fs::path& root)
 {
     const fs::path work = root / "folderviews";
@@ -1228,6 +1228,57 @@ static void testFolderViews(const fs::path& root)
     else unsetenv("XDG_CONFIG_HOME");
 }
 
+static void testFolderIcons(const fs::path& root)
+{
+    CHECK(FolderIcons::make("music", "green") == "music;green");
+    CHECK(FolderIcons::make("", "") == "");
+    CHECK(FolderIcons::iconOf("music;green") == "music" && FolderIcons::colorOf("music;green") == "green");
+    CHECK(FolderIcons::iconOf(";green") == "" && FolderIcons::colorOf(";green") == "green");
+    CHECK(FolderIcons::iconOf("music") == "music" && FolderIcons::colorOf("music") == "");
+
+    const fs::path work = root / "foldericons";
+    fs::create_directories(work / "plain");
+    fs::create_directories(work / "styled" / "inside");
+    touch(work / "file.txt");
+    fs::create_directory_symlink(work / "styled", work / "link");
+
+    CHECK(FolderIcons::read((work / "plain").string()).empty());
+    const Outcome saved = FolderIcons::write((work / "styled").string(), "music;green");
+    if (!saved.ok) {                       // the temporary folder is on a filesystem without attributes
+        std::printf("skipped folder icon tests: %s\n", saved.error.c_str());
+        return;
+    }
+    CHECK(FolderIcons::read((work / "styled").string()) == "music;green");
+    CHECK(FolderIcons::read((work / "link").string()) == "music;green");
+
+    CHECK(FolderIcons::write((work / "file.txt").string(), "star;red").ok);    // a file is skipped, not changed
+    CHECK(FolderIcons::read((work / "file.txt").string()).empty());
+    CHECK(!FolderIcons::write((work / "missing").string(), "star;red").ok);
+
+    // it shows in a listing, and a change counts as a change
+    const auto find = [&work](const std::string& name) {
+        for (Entry& entry : listDirectory(work.string(), {}).entries)
+            if (entry.name == name) return entry;
+        return Entry();
+    };
+    Entry before = find("styled");
+    CHECK(before.customIcon == "music;green");
+    CHECK(find("link").customIcon == "music;green");
+    CHECK(find("plain").customIcon.empty());
+
+    // it follows a rename, and a copy of the folder keeps it
+    fs::rename(work / "styled", work / "renamed");
+    CHECK(FolderIcons::read((work / "renamed").string()) == "music;green");
+    fs::create_directories(work / "copies");
+    Transfer copy(TransferKind::Copy, {(work / "renamed").string()}, (work / "copies").string(), {});
+    copy.run();
+    CHECK(FolderIcons::read((work / "copies" / "renamed").string()) == "music;green");
+
+    CHECK(FolderIcons::write((work / "renamed").string(), "").ok);
+    CHECK(FolderIcons::read((work / "renamed").string()).empty());
+    Entry after = find("renamed");
+    after.name = before.name;
+    after.path = before.path;
     CHECK(!sameOnDisk(before, after));
     CHECK(FolderIcons::write((work / "plain").string(), "").ok);               // nothing to remove is fine
 }
@@ -1911,12 +1962,14 @@ int main()
     testProcess();
     testFileOps(root);
     testTransfer(root);
+    testTimeLeft();
     testUndo();
     testArchives(root);
     testApps();
     testDefaultApps(root);
     testDropTargets();
     testFolderIcons(root);
+    testFolderViews(root);
     testSearch(root);
     testSearchInside(root);
     testDiskUsage(root);
@@ -1933,4 +1986,3 @@ int main()
     if (failures == 0) std::printf("All backend tests passed.\n");
     return failures == 0 ? 0 : 1;
 }
-    testFolderViews(root);

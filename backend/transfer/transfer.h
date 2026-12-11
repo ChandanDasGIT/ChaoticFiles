@@ -23,6 +23,20 @@ struct TransferProgress {
     std::uint64_t filesDone = 0;
     std::uint64_t filesTotal = 0;
     std::string currentName;
+    std::optional<std::uint64_t> secondsLeft;    // none until there is enough to go on
+};
+
+// Guesses how long a copy still takes, from how fast it went lately. Times are milliseconds of any steady clock.
+class TimeLeft {
+public:
+    std::optional<std::uint64_t> update(std::int64_t now, std::uint64_t done, std::uint64_t total);
+    void skip(std::int64_t milliseconds);        // waiting (paused, or for an answer) is not copying time
+
+private:
+    std::optional<std::int64_t> m_start;
+    std::int64_t m_sampleTime = 0;
+    std::uint64_t m_sampleDone = 0;
+    double m_bytesPerMs = 0;
 };
 
 struct TransferResult {
@@ -80,6 +94,7 @@ private:
 
     std::optional<ConflictChoice> m_answerForAll;
     TransferProgress m_progress;
+    TimeLeft m_timeLeft;
     TransferResult m_result;
     std::int64_t m_lastReport = 0;
 };

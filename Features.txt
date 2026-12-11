@@ -66,6 +66,7 @@ File operations
 - Drag and drop onto folders, the empty part of the list, the sidebar and tabs. Same disk moves, another disk
   copies; hold Ctrl to copy or Shift to move.
 - Progress for each running job, with pause and cancel. Several jobs can run at once.
+- Copies and moves show about how long is left, once they have run for two seconds. Paused time does not count.
 - "Already exists" dialog: replace, skip, keep both, or cancel, for one item or all of them.
 - Copies use reflinks on btrfs, so they are instant and take no extra space.
 - A cancelled or failed copy leaves no half-written file, and a replaced file stays until the new one is complete.
