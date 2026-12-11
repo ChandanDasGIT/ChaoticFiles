@@ -173,8 +173,8 @@ Window {
     ActionShortcut { name: "refresh"; onActivated: window.session.refresh() }
     ActionShortcut { name: "search"; onActivated: searchBar.start() }
     ActionShortcut { name: "showHidden"; onActivated: SettingsController.showHidden = !SettingsController.showHidden }
-    ActionShortcut { name: "detailsView"; onActivated: SettingsController.viewMode = 0 }
-    ActionShortcut { name: "gridView"; onActivated: SettingsController.viewMode = 1 }
+    ActionShortcut { name: "detailsView"; onActivated: window.session.setViewMode(0) }
+    ActionShortcut { name: "gridView"; onActivated: window.session.setViewMode(1) }
     ActionShortcut { name: "preview"; onActivated: SettingsController.showPreview = !SettingsController.showPreview }
     ActionShortcut { name: "quickLook"; onActivated: quickLook.toggle() }
     ActionShortcut { name: "properties"; onActivated: actions.properties() }

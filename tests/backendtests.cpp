@@ -9,6 +9,7 @@
 #include "drives/drives.h"
 #include "fileops/fileops.h"
 #include "foldericons/foldericons.h"
+#include "folderviews/folderviews.h"
 #include "filetype/filetype.h"
 #include "mimetypes/mimetypes.h"
 #include "update/update.h"
@@ -1159,6 +1160,74 @@ static void testFolderIcons(const fs::path& root)
     Entry after = find("renamed");
     after.name = before.name;
     after.path = before.path;
+static void testFolderViews(const fs::path& root)
+{
+    const fs::path work = root / "folderviews";
+    fs::create_directories(work);
+    const std::string oldConfig = std::getenv("XDG_CONFIG_HOME") ? std::getenv("XDG_CONFIG_HOME") : "";
+    const bool hadConfig = std::getenv("XDG_CONFIG_HOME") != nullptr;
+    setenv("XDG_CONFIG_HOME", work.c_str(), 1);
+
+    CHECK(FolderViews::filePath() == (work / "ChaoticFiles" / "folder-views").string());
+    CHECK(!FolderViews::find("/a"));                                     // no file yet
+
+    // a folder with no view of its own gets the fallback, one with a view gets its own
+    const FolderViewChoice fallback {ViewMode::Details, 96, {SortKey::Name, true}};
+    const FolderViewChoice pictures {ViewMode::Grid, 160, {SortKey::Modified, false}};
+    CHECK(FolderViews::viewFor("/home/me/Pictures", fallback) == fallback);
+    CHECK(FolderViews::remember("/home/me/Pictures", pictures));
+    CHECK(FolderViews::viewFor("/home/me/Pictures", fallback) == pictures);
+    CHECK(FolderViews::viewFor("/home/me/Pictures/2026", fallback) == fallback);   // not passed on to subfolders
+    CHECK(FolderViews::viewFor("/home/me", fallback) == fallback);
+
+    // a change replaces the line, and other folders keep theirs
+    const FolderViewChoice downloads {ViewMode::Details, 96, {SortKey::Size, false}};
+    CHECK(FolderViews::remember("/home/me/Downloads", downloads));
+    const FolderViewChoice smaller {ViewMode::Grid, 64, {SortKey::Type, true}};
+    CHECK(FolderViews::remember("/home/me/Pictures", smaller));
+    CHECK(FolderViews::find("/home/me/Pictures") == smaller);
+    CHECK(FolderViews::find("/home/me/Downloads") == downloads);
+    std::ifstream count(FolderViews::filePath());
+    CHECK(std::count(std::istreambuf_iterator<char>(count), {}, '\n') == 2);
+
+    // odd names: tabs, new lines, backslashes and spaces at the ends
+    for (const std::string name : {"/x/a\tb", "/x/line\nbreak", "/x/back\\slash\\n", "/x/ spaced "}) {
+        CHECK(FolderViews::remember(name, pictures));
+        CHECK(FolderViews::find(name) == pictures);
+    }
+    CHECK(!FolderViews::find("/x/back\\slash\n"));
+    CHECK(!FolderViews::remember("", pictures));
+
+    // a damaged line is skipped, out of range values are brought back in range, and nothing else is lost
+    std::ofstream(FolderViews::filePath(), std::ios::app) << "garbage\n1 9999 2 1\t/big\n7 -5 0 0\t/odd\n0 96 9 1\t/badkey\n";
+    CHECK(FolderViews::find("/big") == (FolderViewChoice {ViewMode::Grid, 256, {SortKey::Type, true}}));
+    CHECK(FolderViews::find("/odd") == (FolderViewChoice {ViewMode::Details, 48, {SortKey::Name, false}}));
+    CHECK(!FolderViews::find("/badkey"));
+    CHECK(FolderViews::find("/home/me/Downloads") == downloads);
+    CHECK(FolderViews::remember("/home/me/Music", fallback));          // rewriting drops the damaged lines
+    CHECK(FolderViews::find("/big") && FolderViews::find("/home/me/Pictures") == smaller);
+
+    // no temporary file is left behind
+    int files = 0;
+    for ([[maybe_unused]] const auto& item : fs::directory_iterator(work / "ChaoticFiles")) ++files;
+    CHECK(files == 1);
+
+    // the rules of the view
+    CHECK(FolderViews::modeFromNumber(1) == ViewMode::Grid);
+    CHECK(FolderViews::modeFromNumber(0) == ViewMode::Details && FolderViews::modeFromNumber(5) == ViewMode::Details);
+    CHECK(FolderViews::otherMode(ViewMode::Grid) == ViewMode::Details && FolderViews::otherMode(ViewMode::Details) == ViewMode::Grid);
+    CHECK(FolderViews::zoomedGridSize(96, 1) == 112 && FolderViews::zoomedGridSize(96, -1) == 80);
+    CHECK(FolderViews::zoomedGridSize(250, 1) == 256 && FolderViews::zoomedGridSize(50, -1) == 48);
+
+    // when the settings folder cannot be written, the save fails and nothing is stored
+    setenv("XDG_CONFIG_HOME", "/proc/nonexistent", 1);
+    CHECK(!FolderViews::remember("/a", pictures));
+    CHECK(!FolderViews::find("/a"));
+
+    if (hadConfig) setenv("XDG_CONFIG_HOME", oldConfig.c_str(), 1);
+    else unsetenv("XDG_CONFIG_HOME");
+}
+
     CHECK(!sameOnDisk(before, after));
     CHECK(FolderIcons::write((work / "plain").string(), "").ok);               // nothing to remove is fine
 }
@@ -1864,3 +1933,4 @@ int main()
     if (failures == 0) std::printf("All backend tests passed.\n");
     return failures == 0 ? 0 : 1;
 }
+    testFolderViews(root);

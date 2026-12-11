@@ -27,6 +27,7 @@ Address bar
 
 Views and search
 - Details and grid views. Ctrl+1, Ctrl+2. Ctrl+wheel changes the grid size.
+- Each folder remembers its own view, grid size and sort order, in every tab and after a restart. Folders you never changed use the view chosen in Settings.
 - Thumbnails for images, video and PDF, in the cache other Linux apps share.
 - Album art for music in the list, the grid and the preview panel: the picture inside the file, or a cover image in its folder. FLAC and MP3 are read directly, so it is quick, and other formats go through ffmpeg. Turn it off in Settings.
 - Rubber band selection: drag from an empty part of the list or grid.

@@ -2,15 +2,12 @@
 
 #include "apps/desktopapps.h"
 #include "apps/localdefaults.h"
+#include "folderviews/folderviews.h"
 
 #include <QCoreApplication>
 #include <QJSEngine>
 
 namespace {
-
-constexpr int kMinGridSize = 48;
-constexpr int kMaxGridSize = 256;
-constexpr int kGridStep = 16;
 
 // Desktops that tile windows have no use for minimise and maximise buttons.
 bool isTilingDesktop()
@@ -43,7 +40,7 @@ SettingsController::SettingsController(QObject* parent)
     , m_showHidden(m_settings.value("view/showHidden", false).toBool())
     , m_windowButtons(m_settings.value("window/buttons", 0).toInt())
     , m_viewMode(m_settings.value("view/mode", 0).toInt())
-    , m_gridSize(m_settings.value("view/gridSize", 96).toInt())
+    , m_gridSize(FolderViews::gridSizeWithin(m_settings.value("view/gridSize", FolderViews::kDefaultGridSize).toInt()))
     , m_showThumbnails(m_settings.value("view/thumbnails", true).toBool())
     , m_showAlbumArt(m_settings.value("view/albumArt", true).toBool())
     , m_showPreview(m_settings.value("view/preview", false).toBool())
@@ -134,15 +131,6 @@ void SettingsController::setViewMode(int mode)
     if (mode == m_viewMode) return;
     m_viewMode = mode;
     m_settings.setValue("view/mode", mode);
-    emit viewChanged();
-}
-
-void SettingsController::zoomGrid(int steps)
-{
-    const int size = qBound(kMinGridSize, m_gridSize + steps * kGridStep, kMaxGridSize);
-    if (size == m_gridSize) return;
-    m_gridSize = size;
-    m_settings.setValue("view/gridSize", size);
     emit viewChanged();
 }
 

@@ -42,8 +42,8 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
 
         ToolbarButton {
-            icon: SettingsController.viewMode === 0 ? Icons.grid : Icons.list
-            onClicked: SettingsController.viewMode = SettingsController.viewMode === 0 ? 1 : 0
+            icon: (root.session?.viewMode ?? 0) === 0 ? Icons.grid : Icons.list
+            onClicked: root.session.toggleViewMode()
         }
         ToolbarButton {
             icon: Icons.preview

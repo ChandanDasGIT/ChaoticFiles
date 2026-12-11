@@ -39,6 +39,8 @@ FolderSession::FolderSession(std::shared_ptr<Tab> tab, bool showHidden, QObject*
 {
     m_tab->view.setShowHidden(showHidden);
     m_typedTimer.start();
+    connect(SettingsController::instance(), &SettingsController::viewChanged, this, &FolderSession::followDefaultView);
+    applyFolderView();
 }
 
 FolderSession::~FolderSession()
@@ -224,6 +226,7 @@ void FolderSession::folderChanged()
 
 void FolderSession::changeLocation(const std::string& oldPath)
 {
+    applyFolderView();
     emit locationChanged();
     load(childOnTheWay(oldPath, m_tab->history.current()));
 }
@@ -272,6 +275,7 @@ void FolderSession::showItem(const QString& folder, const QString& name)
     const std::string target = PathBar::normalize(folder.toStdString());
     if (target != m_tab->history.current()) {
         m_tab->history.visit(target);
+        applyFolderView();
         emit locationChanged();
     }
     load(name.toStdString());
@@ -382,6 +386,60 @@ void FolderSession::sortBy(int key)
     emit refreshed();
     emit sortChanged();
     emit selectionChanged();
+    rememberView();
+}
+
+// ---------------------------------------------------------------- the view of each folder
+
+FolderViewChoice FolderSession::defaultView() const
+{
+    const SettingsController* settings = SettingsController::instance();
+    return {FolderViews::modeFromNumber(settings->viewMode()), settings->gridSize(), m_tab->view.sort()};
+}
+
+void FolderSession::applyFolderView()
+{
+    m_view = FolderViews::viewFor(m_tab->history.current(), defaultView());
+    m_model.beginChange();
+    m_tab->view.setSort(m_view.sort);
+    m_model.endChange();
+    emit viewChanged();
+    emit sortChanged();
+}
+
+void FolderSession::followDefaultView()
+{
+    const FolderViewChoice view = FolderViews::viewFor(m_tab->history.current(), defaultView());
+    m_view.mode = view.mode;
+    m_view.gridSize = view.gridSize;
+    emit viewChanged();
+}
+
+void FolderSession::rememberView()
+{
+    m_view.sort = m_tab->view.sort();
+    FolderViews::remember(m_tab->history.current(), m_view);
+}
+
+void FolderSession::setViewMode(int mode)
+{
+    m_view.mode = FolderViews::modeFromNumber(mode);
+    rememberView();
+    emit viewChanged();
+}
+
+void FolderSession::toggleViewMode()
+{
+    m_view.mode = FolderViews::otherMode(m_view.mode);
+    rememberView();
+    emit viewChanged();
+}
+
+void FolderSession::zoomGrid(int steps)
+{
+    m_view.gridSize = FolderViews::zoomedGridSize(m_view.gridSize, steps);
+    rememberView();
+    emit viewChanged();
 }
 
 QStringList FolderSession::selectedPaths() const

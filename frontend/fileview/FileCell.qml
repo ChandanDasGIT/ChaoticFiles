@@ -32,7 +32,7 @@ Item {
     signal urlsDropped(var urls)
     signal dragRequested()
 
-    readonly property int imageSize: SettingsController.gridSize
+    property int imageSize
     readonly property string thumbnailKind: category === "audio" ? (SettingsController.showAlbumArt ? category : "")
         : SettingsController.showThumbnails && (category === "image" || category === "video" || category === "pdf") ? category : ""
 

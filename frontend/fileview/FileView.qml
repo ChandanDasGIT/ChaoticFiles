@@ -11,7 +11,7 @@ FocusScope {
     signal restoreAllRequested()
     signal deleteAllRequested()
 
-    readonly property bool gridMode: SettingsController.viewMode === 1
+    readonly property bool gridMode: session.viewMode === 1
     readonly property var view: gridMode ? grid : list
     readonly property int gridColumns: Math.max(1, Math.floor(grid.width / grid.cellWidth))
     readonly property int rowStep: gridMode ? gridColumns : 1
@@ -103,7 +103,7 @@ FocusScope {
 
     function wheel(event) {
         if (event.modifiers & Qt.ControlModifier) {
-            SettingsController.zoomGrid(event.angleDelta.y > 0 ? 1 : -1)
+            root.session.zoomGrid(event.angleDelta.y > 0 ? 1 : -1)
             return
         }
         const step = event.pixelDelta.y !== 0 ? event.pixelDelta.y
@@ -171,12 +171,13 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         model: root.gridMode ? root.session.model : null
         cacheBuffer: 0
-        cellWidth: Math.max(SettingsController.gridSize + 2 * Theme.gridPadding, width / Math.max(1, Math.floor(width / (SettingsController.gridSize + 2 * Theme.gridPadding))))
-        cellHeight: SettingsController.gridSize + Theme.gridTextHeight
+        cellWidth: Math.max(root.session.gridSize + 2 * Theme.gridPadding, width / Math.max(1, Math.floor(width / (root.session.gridSize + 2 * Theme.gridPadding))))
+        cellHeight: root.session.gridSize + Theme.gridTextHeight
         footer: Item { height: Theme.viewEndSpace }
 
         delegate: FileCell {
             id: cell
+            imageSize: root.session.gridSize
             property bool wasSelected: false
             onPressedWith: (button, modifiers, sceneX, sceneY) => root.pressed(cell, button, modifiers, sceneX, sceneY)
             onReleasedWithoutDrag: (modifiers) => { if (wasSelected) root.session.click(index, modifiers) }

@@ -1,5 +1,6 @@
 #pragma once
 #include "directory/directorylister.h"
+#include "folderviews/folderviews.h"
 #include "tasks/backgroundjob.h"
 #include "tabs/tabmanager.h"
 #include "watcher/folderwatcher.h"
@@ -41,6 +42,8 @@ class FolderSession : public QObject {
     Q_PROPERTY(QVariantMap currentItem READ currentItem NOTIFY selectionChanged)    // {name, type, size, date, category, iconKey, colorKey}
     Q_PROPERTY(int sortKey READ sortKey NOTIFY sortChanged)
     Q_PROPERTY(bool sortAscending READ sortAscending NOTIFY sortChanged)
+    Q_PROPERTY(int viewMode READ viewMode NOTIFY viewChanged)             // 0 details, 1 grid
+    Q_PROPERTY(int gridSize READ gridSize NOTIFY viewChanged)
 
 public:
     FolderSession(std::shared_ptr<Tab> tab, bool showHidden, QObject* parent = nullptr);
@@ -68,6 +71,8 @@ public:
     QVariantMap currentItem() const;
     int sortKey() const { return static_cast<int>(m_tab->view.sort().key); }
     bool sortAscending() const { return m_tab->view.sort().ascending; }
+    int viewMode() const { return static_cast<int>(m_view.mode); }
+    int gridSize() const { return m_view.gridSize; }
 
     const std::shared_ptr<Tab>& tab() const { return m_tab; }
     void setShowHidden(bool show);
@@ -94,6 +99,9 @@ public:
     Q_INVOKABLE void typeAhead(const QString& text);
     Q_INVOKABLE bool stepToImage(int step);                  // selects the next (+1) or previous (-1) image; false if none
     Q_INVOKABLE void sortBy(int key);                        // the same column again flips the order
+    Q_INVOKABLE void setViewMode(int mode);                  // these three are remembered for this folder
+    Q_INVOKABLE void toggleViewMode();
+    Q_INVOKABLE void zoomGrid(int steps);
     Q_INVOKABLE QStringList selectedPaths() const;           // the selection, or the folder itself if nothing is selected
     Q_INVOKABLE QStringList selectedItems() const;           // only what is selected: anything that changes files uses this
     Q_INVOKABLE QString selectedUrlText() const;             // for dragging: file URLs, one per line
@@ -108,6 +116,7 @@ signals:
     void stateChanged();
     void selectionChanged();
     void sortChanged();
+    void viewChanged();
     void aboutToRefresh();                 // the rows are about to be replaced in the same folder
     void refreshed();
     void message(const QString& text);     // something the status bar should say for a moment
@@ -119,8 +128,13 @@ private:
     void folderChanged();
     void changeLocation(const std::string& oldPath);
     void selectionUpdated();
+    FolderViewChoice defaultView() const;  // for a folder with no view of its own
+    void applyFolderView();                // the view of the folder this tab has just gone to
+    void followDefaultView();              // the default view changed in the settings
+    void rememberView();
 
     std::shared_ptr<Tab> m_tab;
+    FolderViewChoice m_view;               // the sort lives in the tab's view; this keeps the rest
     FolderModel m_model;
     DirectoryLister m_lister;
     FolderWatcher m_watcher;
