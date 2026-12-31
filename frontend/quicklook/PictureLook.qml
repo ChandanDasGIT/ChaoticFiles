@@ -1,6 +1,6 @@
 import QtQuick
 
-// A picture in quick look. Small ones are shown at their own size, big ones are loaded at the size they are shown, and
+// A picture in quick look. Small ones are shown at their own size, SVGs as large as fits, big ones are loaded at the size they are shown, and
 // once more with all their pixels when zoomed in.
 Item {
     id: root
@@ -33,8 +33,9 @@ Item {
 
             Image {
                 id: still
-                readonly property bool fits: Theme.phone ? (root.details.width ?? 0) > 0 && root.details.width <= width && root.details.height <= height
-                                                         : implicitWidth <= width && implicitHeight <= height
+                readonly property bool fits: !(root.details.vector ?? false)
+                    && (Theme.phone ? (root.details.width ?? 0) > 0 && root.details.width <= width && root.details.height <= height
+                                    : implicitWidth <= width && implicitHeight <= height)
                 anchors.fill: parent
                 visible: !root.animated
                 asynchronous: true

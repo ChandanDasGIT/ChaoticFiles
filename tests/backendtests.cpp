@@ -66,7 +66,9 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <mutex>
 #include <thread>
+#include <utility>
 #include <unistd.h>
 
 namespace fs = std::filesystem;
@@ -1821,6 +1823,37 @@ static void testWebDav(const fs::path& root)
     SharedFiles stopped({{"q", "", writes("x", true)}});
     const Outcome stop = stopped.fetch([](const std::string&, std::uint64_t) {}, [] { return true; });
     CHECK(!stop.ok && stop.error.empty());
+
+    // a cancelled upload whose part the server only puts there after it was told to delete it
+    std::mutex busy;
+    std::string late;
+    WebDav::setTransport([&](const HttpRequest& request) {
+        std::lock_guard guard(busy);
+        if (request.method == "PUT" && !late.empty()) return HttpResponse {0, "", HttpFailure::Cancelled};
+        const HttpResponse response = server.answer(request);
+        if (request.method == "DELETE" && !late.empty()) server.files["/dav/f/late.txt"] = std::exchange(late, {});
+        return response;
+    });
+    const auto left = [&] { std::lock_guard guard(busy); return server.files.count("/dav/f/late.txt") ? server.files["/dav/f/late.txt"] : "none"; };
+    const auto pause = [] { std::this_thread::sleep_for(std::chrono::milliseconds(400)); };
+    write(here + "/late.txt", "complete");
+    WebDav::setLeftoverChecks({50, 150});
+    late = "comp";
+    CHECK(!WebDav::upload(here + "/late.txt", there + "/f/late.txt", false, {}, {}).ok && left() == "comp");
+    pause();
+    CHECK(left() == "none");
+    late = "somebody else's longer file";
+    CHECK(!WebDav::upload(here + "/late.txt", there + "/f/late.txt", false, {}, {}).ok);
+    pause();
+    CHECK(left() == "somebody else's longer file");
+    CHECK(FileOps::removeTree(there + "/f/late.txt", {}).ok);
+    late = "comp";
+    CHECK(!WebDav::upload(here + "/late.txt", there + "/f/late.txt", false, {}, {}).ok);
+    write(here + "/late.txt", "new");                          // sent again before the first check, and smaller than before
+    CHECK(WebDav::upload(here + "/late.txt", there + "/f/late.txt", true, {}, {}).ok);
+    pause();
+    CHECK(left() == "new");
+    WebDav::setLeftoverChecks({2000, 10000});
 
     CHECK(!FileOps::removeTree(there, {}).ok && FileOps::removeTree(there + "/f", {}).ok && server.folders.count("/dav/f") == 0);
     CHECK(WebDav::disconnect("davs://nas.test:8443/dav/").ok && !WebDav::isRemote(there));

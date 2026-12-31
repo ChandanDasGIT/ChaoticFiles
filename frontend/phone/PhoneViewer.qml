@@ -1,7 +1,7 @@
 import QtQuick
 
 // Shows a file over the whole screen, with the views of quick look. A swipe goes to the file of the same kind before
-// or after it, which comes in beside it under the finger.
+// or after it, which comes in beside it under the finger. A picture closes when it is pulled down.
 Rectangle {
     id: root
 
@@ -13,6 +13,8 @@ Rectangle {
     property int turn: 0                     // moves on by one with every file, so a page that slid in stays loaded
     property real shift: 0                   // how far the pages are from their places
     property int step: 0                     // where the slide goes: 1 to the next file, -1 to the one before, 0 back
+    property real pull: 0                    // how far the picture is pulled down
+    readonly property real black: pull > 0 ? Math.max(0, 1 - pull / (height * Theme.phonePullFade)) : 1
     readonly property real pageStep: width + Theme.quickLookPageGap
     readonly property var current: pages.count === 3 ? pages.itemAt(slot(0)) : null
 
@@ -22,8 +24,10 @@ Rectangle {
     }
     function close() {
         slide.stop()
+        fall.stop()
         step = 0
         shift = 0
+        pull = 0
         visible = false
         fill()
         closed()
@@ -49,7 +53,7 @@ Rectangle {
     }
 
     visible: false
-    color: Theme.quickLookBg
+    color: Qt.alpha(Theme.quickLookBg, black)
 
     MouseArea { anchors.fill: parent }          // nothing below is meant
     Connections {
@@ -62,7 +66,7 @@ Rectangle {
         id: swipe
         target: null
         yAxis.enabled: false
-        enabled: !(root.current?.dragging ?? false) && !(root.current?.zoom?.zoomed ?? false) && !pinching
+        enabled: !(root.current?.dragging ?? false) && !(root.current?.zoom?.zoomed ?? false) && !pinching && root.pull === 0
         readonly property bool pinching: root.current?.zoom?.pinching ?? false
         onTranslationChanged: {
             if (!active) return
@@ -83,6 +87,27 @@ Rectangle {
             slide.start()
         }
     }
+    DragHandler {
+        id: down
+        target: null
+        xAxis.enabled: false
+        enabled: root.current?.kind === "image" && !(root.current.zoom?.zoomed ?? false) && !swipe.pinching && root.shift === 0
+        onTranslationChanged: if (active) root.pull = Math.max(0, translation.y)
+        onActiveChanged: {
+            fall.stop()
+            if (active) return
+            fall.to = !swipe.pinching && root.pull > Theme.phoneSwipe ? root.height : 0
+            fall.start()
+        }
+    }
+    NumberAnimation {
+        id: fall
+        target: root
+        property: "pull"
+        duration: Theme.slideMs
+        easing.type: Easing.OutCubic
+        onFinished: if (to > 0) root.close()
+    }
     NumberAnimation {
         id: slide
         target: root
@@ -94,6 +119,7 @@ Rectangle {
 
     Item {
         id: header
+        opacity: root.black
         y: root.SafeArea.margins.top
         width: parent.width
         height: Theme.phoneBarHeight
@@ -153,6 +179,7 @@ Rectangle {
             readonly property int place: ((index - root.turn) % 3 + 3) % 3 - 1
 
             x: Theme.toolbarMargin + place * root.pageStep + root.shift
+            transform: Translate { y: root.pull }
             anchors.top: header.bottom
             anchors.bottom: root.bottom
             anchors.bottomMargin: root.SafeArea.margins.bottom + Theme.toolbarMargin

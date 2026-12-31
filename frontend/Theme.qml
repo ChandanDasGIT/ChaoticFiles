@@ -223,6 +223,7 @@ QtObject {
     readonly property int phoneMenuWidth:   270
     readonly property int phoneSidebarWidth: 308
     readonly property real phoneEndDrag:    0.25    // how much of the finger's way a file goes when there is none after it
+    readonly property real phonePullFade:   0.5     // how much of the height a picture is pulled down until the black is gone
     readonly property int phoneSwipe:       60      // how far a finger goes sideways to change files
 
     // ---- preview panel ----

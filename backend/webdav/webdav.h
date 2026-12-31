@@ -27,6 +27,8 @@ using Cancelled = std::function<bool()>;
 using Progress = std::function<void(std::uint64_t)>;
 
 void setTransport(HttpTransport transport);
+// When to look, after a cancelled upload, whether the server put a part of the file there after all, to delete it.
+void setLeftoverChecks(const std::vector<int>& milliseconds);
 
 Outcome connect(const std::string& uri, const std::string& user, const std::string& password, const Cancelled& cancelled);
 Outcome disconnect(const std::string& uri);

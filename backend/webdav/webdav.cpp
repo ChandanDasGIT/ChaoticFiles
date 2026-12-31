@@ -4,11 +4,15 @@
 #include "webdav/davlisting.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <thread>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -31,6 +35,14 @@ std::mutex lock;
 std::vector<Connection> connections;
 std::map<std::string, std::vector<Entry>> listings;
 HttpTransport transport;
+
+// a cancelled upload whose first part the server may still put there later
+struct Leftover {
+    std::mutex gate;
+    std::atomic<bool> ours {true};               // nothing else was put there since
+};
+std::map<std::string, std::shared_ptr<Leftover>> leftovers;
+std::vector<int> leftoverChecksMs {2000, 10000};     // after the cancel
 
 bool isInside(const std::string& path, const std::string& folder)
 {
@@ -136,10 +148,60 @@ Outcome simple(const std::string& method, const std::string& path, const WebDav:
     return outcomeOf(response, PathBar::baseName(path));
 }
 
+// Something new goes to this path, so whatever is there from now on is not a leftover.
+void claim(const std::string& path)
+{
+    std::shared_ptr<Leftover> leftover;
+    {
+        std::lock_guard guard(lock);
+        const auto found = leftovers.find(path);
+        if (found == leftovers.end()) return;
+        leftover = found->second;
+        leftovers.erase(found);
+    }
+    leftover->ours = false;
+    std::lock_guard finished(leftover->gate);
+}
+
+bool isPartOf(const std::string& path, std::uint64_t fullSize, const Leftover& leftover)
+{
+    Connection connection;
+    if (!find(path, connection)) return false;
+    HttpRequest request = question(connection, path, "0");
+    request.cancelled = [&leftover] { return !leftover.ours; };
+    const HttpResponse response = send(request);
+    if (response.failure != HttpFailure::None || response.status != 207) return false;
+    const auto items = DavListing::parse(response.body);
+    return items.size() == 1 && !items.front().folder && items.front().size < fullSize;
+}
+
+void removeLeftoverLater(const std::string& path, std::uint64_t fullSize)
+{
+    auto leftover = std::make_shared<Leftover>();
+    std::vector<int> checks;
+    {
+        std::lock_guard guard(lock);
+        leftovers[path] = leftover;
+        checks = leftoverChecksMs;
+    }
+    std::thread([path, fullSize, leftover, checks, start = std::chrono::steady_clock::now()] {
+        for (const int after : checks) {
+            std::this_thread::sleep_until(start + std::chrono::milliseconds(after));
+            std::lock_guard busy(leftover->gate);
+            if (!leftover->ours) return;
+            if (isPartOf(path, fullSize, *leftover) && leftover->ours) simple("DELETE", path);
+        }
+        std::lock_guard guard(lock);
+        const auto found = leftovers.find(path);
+        if (found != leftovers.end() && found->second == leftover) leftovers.erase(found);
+    }).detach();
+}
+
 Outcome relocate(const std::string& method, const std::string& from, const std::string& to, bool replace, const WebDav::Cancelled& cancelled)
 {
     Connection connection;
     if (!find(from, connection) || !isInside(to, connection.server.path)) return notConnected();
+    claim(to);
     HttpRequest request = requestFor(connection, method, from);
     request.headers = {{"Destination", addressOn(connection, to)}, {"Overwrite", replace ? "T" : "F"}};
     request.silenceMs = kDataMs;
@@ -160,6 +222,12 @@ void setModified(const std::string& file, std::int64_t modified)
 } // namespace
 
 namespace WebDav {
+
+void setLeftoverChecks(const std::vector<int>& milliseconds)
+{
+    std::lock_guard guard(lock);
+    leftoverChecksMs = milliseconds;
+}
 
 void setTransport(HttpTransport carrier)
 {
@@ -306,12 +374,17 @@ Outcome exists(const std::string& path, bool& found)
     return found || response.status == 404 ? Outcome {} : outcomeOf(response, PathBar::baseName(path));
 }
 
-Outcome createFolder(const std::string& path) { return simple("MKCOL", path); }
+Outcome createFolder(const std::string& path)
+{
+    claim(path);
+    return simple("MKCOL", path);
+}
 
 Outcome createFile(const std::string& path)
 {
     Connection connection;
     if (!find(path, connection)) return notConnected();
+    claim(path);
     bool taken = false;
     if (const Outcome outcome = exists(path, taken); !outcome.ok) return outcome;
     if (taken) return {false, "\"" + PathBar::baseName(path) + "\" already exists."};
@@ -365,6 +438,8 @@ Outcome upload(const std::string& file, const std::string& path, bool replace, c
     if (!find(path, connection)) return notConnected();
     // what is replaced stays until the new file is there in full
     const std::string target = replace ? PathBar::parent(path) + "/." + PathBar::baseName(path) + ".part-" + std::to_string(getpid()) : path;
+    claim(path);
+    claim(target);
     HttpRequest request = requestFor(connection, "PUT", target);
     if (!replace) request.headers = {{"If-None-Match", "*"}};
     request.uploadFile = file;
@@ -376,7 +451,12 @@ Outcome upload(const std::string& file, const std::string& path, bool replace, c
     Outcome outcome = outcomeOf(response, PathBar::baseName(path));
     if (outcome.ok && replace) outcome = move(target, path, true, cancelled);
     // a broken-off upload can leave a part of the file, but one that found another file there must not touch it
-    if (!outcome.ok && response.status != 412 && response.failure != HttpFailure::LocalFile) simple("DELETE", target);
+    if (!outcome.ok && response.status != 412 && response.failure != HttpFailure::LocalFile) {
+        simple("DELETE", target);
+        struct stat info {};
+        if (response.failure == HttpFailure::Cancelled && stat(file.c_str(), &info) == 0 && info.st_size > 0)
+            removeLeftoverLater(target, static_cast<std::uint64_t>(info.st_size));
+    }
     return outcome;
 }
 

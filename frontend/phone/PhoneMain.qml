@@ -270,8 +270,8 @@ Window {
         onClosed: window.session.clearSelection()
     }
     PhoneSidebar {
-        onAboutToShow: searchBar.putKeyboardAway()
         id: sidebar
+        onAboutToShow: searchBar.putKeyboardAway()
         dragMargin: viewer.visible || settings.visible || Uploader.open ? 0 : window.width     // a swipe anywhere on the list
         session: window.session
         onSettingsRequested: settings.visible = true
