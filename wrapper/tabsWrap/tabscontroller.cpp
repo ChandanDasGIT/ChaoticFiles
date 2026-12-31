@@ -2,6 +2,7 @@
 
 #include "foldersession.h"
 #include "pathbar/pathbar.h"
+#include "phones/phones.h"
 #include "settingscontroller.h"
 
 #include <QCoreApplication>
@@ -40,7 +41,7 @@ void TabsController::start(const QStringList& folders, int current)
     for (const QString& path : folders.isEmpty() ? settings->startFolders() : folders) {
         const std::string folder = PathBar::normalize(path.toStdString());
         const int place = m_tabs.count();
-        insertTab(m_tabs.open(PathBar::isDirectory(folder) ? folder : PathBar::homeDirectory(), place), place);
+        insertTab(m_tabs.open(Phones::canOpen(folder) ? folder : PathBar::homeDirectory(), place), place);
     }
     if (m_tabs.count() == 0) insertTab(m_tabs.open(PathBar::homeDirectory(), 0), 0);
 
@@ -52,7 +53,7 @@ void TabsController::showFolders(const QStringList& paths, bool reuseCurrent)
 {
     std::vector<std::pair<QString, QString>> places;
     for (const QString& path : paths)
-        if (PathBar::isDirectory(PathBar::normalize(path.toStdString()))) places.emplace_back(path, QString());
+        if (Phones::canOpen(PathBar::normalize(path.toStdString()))) places.emplace_back(path, QString());
     showIn(places, reuseCurrent);
 }
 

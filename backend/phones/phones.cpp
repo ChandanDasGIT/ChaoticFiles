@@ -1,6 +1,7 @@
 #include "phones/phones.h"
 
 #include "network/networkshares.h"
+#include "pathbar/pathbar.h"
 #include "process/process.h"
 
 #include <sstream>
@@ -50,6 +51,7 @@ std::string folderName(const std::string& uri)
 //   Volume(0): POCO X3 Pro
 //     Type: GProxyVolume (GProxyVolumeMonitorMTP)
 //     activation_root=mtp://Xiaomi_POCO_X3_Pro_6a91fef5/
+//     Mount(0): POCO X3 Pro -> mtp://Xiaomi_POCO_X3_Pro_6a91fef5/       (only once it is mounted)
 std::vector<Phone> parseGioList(const std::string& text, const std::string& gvfsFolder)
 {
     std::vector<Phone> phones;
@@ -68,21 +70,34 @@ std::vector<Phone> parseGioList(const std::string& text, const std::string& gvfs
             if (!isPhoneUri(uri)) continue;
             bool seen = false;
             for (const Phone& phone : phones) seen = seen || phone.uri == uri;
-            if (!seen) phones.push_back({name, uri, gvfsFolder + "/" + folderName(uri)});
+            if (!seen) phones.push_back({name, uri, {}});
             name.clear();
         }
     }
+    for (const std::string& uri : NetworkShares::mountedUris(text))
+        for (Phone& phone : phones)
+            if (phone.uri == uri) phone.path = gvfsFolder + "/" + folderName(uri);
     return phones;
 }
 
-std::vector<Phone> list()
+std::vector<Phone> list(const std::string& gioList)
 {
-    if (Process::findProgram("gio").empty()) return {};
-    const auto result = Process::run({"gio", "mount", "-li"});
-    std::vector<Phone> phones = parseGioList(result.output, NetworkShares::mountsFolder());
-    for (Phone& phone : phones)
-        if (!isFolder(phone.path)) phone.path.clear();             // not mounted yet
-    return phones;
+    return parseGioList(gioList, NetworkShares::mountsFolder());
+}
+
+bool isConnected(const std::string& path, const std::string& gioList)
+{
+    for (const std::string& uri : NetworkShares::mountedUris(gioList)) {
+        const std::string name = isPhoneUri(uri) ? folderName(uri) : NetworkShares::folderNameOf(uri);
+        const std::string folder = NetworkShares::mountsFolder() + "/" + name;
+        if (!name.empty() && (path == folder || path.starts_with(folder + "/"))) return true;
+    }
+    return false;
+}
+
+bool canOpen(const std::string& path)
+{
+    return NetworkShares::isOnServer(path) ? isConnected(path, NetworkShares::gioList()) : PathBar::isDirectory(path);
 }
 
 Outcome mount(const std::string& uri, std::string* path)

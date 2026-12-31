@@ -1,6 +1,7 @@
 #pragma once
 #include "tasks/backgroundjob.h"
 
+#include <QHash>
 #include <QObject>
 #include <QSettings>
 #include <QTimer>
@@ -43,7 +44,7 @@ public:
     Q_INVOKABLE void pinUrls(const QList<QUrl>& urls, int index = -1);   // folders dropped on the sidebar; -1 is the end
     Q_INVOKABLE void moveBookmark(const QString& path, int index);       // index: where it goes in the list as it is now
     Q_INVOKABLE bool hasFolder(const QStringList& paths) const;
-    Q_INVOKABLE void refreshBookmarks() { emit bookmarksChanged(); }     // one of them got a new icon
+    Q_INVOKABLE void refreshBookmarks();                                 // one of them got a new icon
 
 signals:
     void drivesChanged();
@@ -55,6 +56,7 @@ signals:
 
 private:
     void updateDrives();
+    void readPinIcons();
     void connectSavedShares();
     void placeBookmarks(const QStringList& paths, int index);
 
@@ -62,6 +64,12 @@ private:
     QVariantList m_drives;
     QVariantList m_shares;
     BackgroundJob m_scan;
+    bool m_scanning = false;                          // one at a time: checks that hang must not pile up
+    bool m_scanAgain = false;
+    QHash<QString, QString> m_pinIcons;               // of pinned folders on servers and phones
+    BackgroundJob m_iconJob;
+    bool m_readingIcons = false;
+    bool m_readIconsAgain = false;
     BackgroundJob m_action;
     BackgroundJob m_reconnect;
     QSettings m_settings;

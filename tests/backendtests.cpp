@@ -1560,7 +1560,7 @@ static void testDrives()
 
 static void testPhones()
 {
-    const auto phones = Phones::parseGioList(
+    const std::string list =
         "Drive(0): Samsung SSD 980 1TB\n"
         "  Type: GProxyDrive (GProxyVolumeMonitorUDisks2)\n"
         "  Volume(0): New Volume\n"
@@ -1569,14 +1569,34 @@ static void testPhones()
         "  Type: GProxyVolume (GProxyVolumeMonitorMTP)\n"
         "  activation_root=mtp://Xiaomi_POCO_X3_Pro_6a91fef5/\n"
         "  can_mount=1\n"
+        "  Mount(0): POCO X3 Pro -> mtp://Xiaomi_POCO_X3_Pro_6a91fef5/\n"
+        "    Type: GProxyShadowMount (GProxyVolumeMonitorMTP)\n"
+        "    default_location=mtp://Xiaomi_POCO_X3_Pro_6a91fef5/\n"
         "Volume(1): Camera\n"
-        "  activation_root=gphoto2://Canon_EOS/\n", "/run/user/1000/gvfs");
+        "  activation_root=gphoto2://Canon_EOS/\n"
+        "Mount(1): mtp -> mtp://Xiaomi_POCO_X3_Pro_6a91fef5/\n"
+        "  Type: GDaemonMount\n"
+        "Mount(2): nas -> davs://me@nas:8443/my%20files\n"
+        "  Type: GDaemonMount\n";
+    // the folder need not exist or answer: only the list counts
+    const auto phones = Phones::parseGioList(list, "/run/user/1000/gvfs");
     CHECK(phones.size() == 2);
     CHECK(phones[0].name == "POCO X3 Pro" && phones[0].uri == "mtp://Xiaomi_POCO_X3_Pro_6a91fef5/");
     CHECK(phones[0].path == "/run/user/1000/gvfs/mtp:host=Xiaomi_POCO_X3_Pro_6a91fef5");
-    CHECK(phones[1].name == "Camera" && phones[1].path == "/run/user/1000/gvfs/gphoto2:host=Canon_EOS");
+    CHECK(phones[1].name == "Camera" && phones[1].uri == "gphoto2://Canon_EOS/" && phones[1].path.empty());      // not mounted
     CHECK(Phones::isPhoneUri("mtp://x/") && !Phones::isPhoneUri("smb://nas/files"));
     CHECK(Phones::parseGioList("", "/g").empty());
+
+    CHECK(NetworkShares::mountedUris(list).size() == 2 && NetworkShares::mountedUris("").empty());
+    const auto shares = NetworkShares::list(list);
+    CHECK(shares.size() == 1 && shares[0].name == "nas" && shares[0].uri == "davs://me@nas:8443/my%20files/");
+    CHECK(shares[0].path == NetworkShares::mountsFolder() + "/dav:host=nas,port=8443,ssl=true,user=me,prefix=%2Fmy files");
+
+    const std::string mounts = NetworkShares::mountsFolder();
+    CHECK(Phones::isConnected(shares[0].path, list) && Phones::isConnected(shares[0].path + "/a/b", list));
+    CHECK(Phones::isConnected(mounts + "/mtp:host=Xiaomi_POCO_X3_Pro_6a91fef5/DCIM", list));
+    CHECK(!Phones::isConnected(shares[0].path + "x", list) && !Phones::isConnected(mounts + "/gphoto2:host=Canon_EOS", list));
+    CHECK(!Phones::isConnected(shares[0].path, "") && Phones::canOpen("/") && !Phones::canOpen("/no/such/folder"));
 }
 
 static void testNetwork()
@@ -1602,6 +1622,16 @@ static void testNetwork()
     CHECK(NetworkShares::loginAnswers("ftp://nas", "me", "pw") == "me\npw\n");
     CHECK(NetworkShares::loginAnswers("sftp://nas/", "me", "pw") == "pw\n");
     CHECK(NetworkShares::loginAnswers("smb://nas/files", "me", "pw") == "me\n\npw\n");
+
+    // from an address to the folder's name and back
+    for (const char* name : {"smb-share:server=nas,share=files", "smb-share:domain=home,server=nas,share=my files,user=me",
+                             "sftp:host=server.local,port=2222,user=me", "ftp:host=nas", "dav:host=nas,port=8080,ssl=false,user=me",
+                             "dav:host=nas,ssl=true,prefix=%2Fremote.php%2Fdav", "dav:host=nas,ssl=false,prefix=%2Fmy files"}) {
+        const std::string uri = std::string(name).starts_with("smb-share:domain") ? "smb://home;me@nas/my%20files" : uriOf(name);
+        CHECK(NetworkShares::folderNameOf(uri) == name);
+    }
+    CHECK(NetworkShares::folderNameOf("smb://nas/").empty() && NetworkShares::folderNameOf("mtp://phone/").empty());
+    CHECK(NetworkShares::folderNameOf("sftp://[fe80::1]/") == "sftp:host=[fe80::1]" && NetworkShares::folderNameOf("nonsense").empty());
 
     CHECK(NetworkShares::parseMountName("something-else").uri.empty());
     CHECK(NetworkShares::parseMountName("mtp:host=phone").uri.empty());

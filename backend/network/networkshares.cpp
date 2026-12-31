@@ -3,8 +3,8 @@
 #include "process/process.h"
 #include "webdav/webdav.h"
 
+#include <algorithm>
 #include <cstdlib>
-#include <dirent.h>
 #include <map>
 #include <sstream>
 #include <unistd.h>
@@ -52,6 +52,21 @@ std::string addressPath(const std::string& escaped)
     return path;
 }
 
+std::string unescaped(const std::string& text)
+{
+    std::string plain;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 2 < text.size() && std::isxdigit(static_cast<unsigned char>(text[i + 1]))
+            && std::isxdigit(static_cast<unsigned char>(text[i + 2]))) {
+            plain += static_cast<char>(std::stoi(text.substr(i + 1, 2), nullptr, 16));
+            i += 2;
+        } else {
+            plain += text[i];
+        }
+    }
+    return plain;
+}
+
 std::string lastLine(std::string text)
 {
     while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
@@ -97,19 +112,92 @@ NetworkShare parseMountName(const std::string& folderName)
     return share;
 }
 
-std::vector<NetworkShare> list()
+// gvfs names a folder after the address: "type:" and its fields in the order of the alphabet, the path last.
+std::string folderNameOf(const std::string& uri)
+{
+    const auto colon = uri.find("://");
+    if (colon == std::string::npos) return {};
+    std::string scheme = uri.substr(0, colon);
+    const auto slash = uri.find('/', colon + 3);
+    std::string host = uri.substr(colon + 3, slash == std::string::npos ? slash : slash - colon - 3);
+    std::string path = slash == std::string::npos ? std::string() : uri.substr(slash);
+    while (!path.empty() && path.back() == '/') path.pop_back();
+
+    std::map<std::string, std::string> fields;
+    if (const auto at = host.rfind('@'); at != std::string::npos) {
+        std::string user = host.substr(0, at);
+        if (const auto domain = user.find(';'); domain != std::string::npos) {
+            fields["domain"] = unescaped(user.substr(0, domain));
+            user.erase(0, domain + 1);
+        }
+        fields["user"] = unescaped(user);
+        host.erase(0, at + 1);
+    }
+    if (const auto port = host.rfind(':'); port != std::string::npos && host.find(']', port) == std::string::npos) {
+        fields["port"] = host.substr(port + 1);
+        host.erase(port);
+    }
+    if (host.empty()) return {};
+
+    if (scheme == "smb") {
+        if (path.empty()) return {};                                         // the server, not one of its shares
+        scheme = "smb-share";
+        fields["server"] = host;
+        fields["share"] = unescaped(path.substr(1, path.find('/', 1) - 1));
+        path.clear();
+    } else if (scheme == "dav" || scheme == "davs") {
+        fields["ssl"] = scheme == "davs" ? "true" : "false";
+        scheme = "dav";
+        fields["host"] = host;
+    } else if (scheme == "sftp" || scheme == "ftp") {
+        fields["host"] = host;
+    } else {
+        return {};
+    }
+
+    std::string name;
+    for (const auto& [key, value] : fields) name += (name.empty() ? "" : ",") + key + "=" + value;
+    if (!path.empty()) {
+        name += ",prefix=";
+        for (const char c : unescaped(path)) name += c == '/' ? std::string("%2F") : std::string(1, c);
+    }
+    return scheme + ":" + name;
+}
+
+std::string gioList(const std::function<bool()>& cancelled)
+{
+#ifdef __ANDROID__
+    return {};
+#endif
+    if (Process::findProgram("gio").empty()) return {};
+    return Process::run({"gio", "mount", "-li"}, cancelled).output;
+}
+
+// "Mount(2): nas -> davs://nas/dav"
+std::vector<std::string> mountedUris(const std::string& gioList)
+{
+    std::vector<std::string> uris;
+    std::istringstream lines(gioList);
+    for (std::string line; std::getline(lines, line);) {
+        const auto start = line.find_first_not_of(' ');
+        const auto arrow = line.rfind(" -> ");
+        if (start == std::string::npos || line.compare(start, 6, "Mount(") != 0 || arrow == std::string::npos) continue;
+        const std::string uri = line.substr(arrow + 4);
+        if (std::find(uris.begin(), uris.end(), uri) == uris.end()) uris.push_back(uri);
+    }
+    return uris;
+}
+
+std::vector<NetworkShare> list(const std::string& gioList)
 {
     std::vector<NetworkShare> shares;
 #ifdef __ANDROID__
     for (const WebDav::Server& server : WebDav::servers()) shares.push_back({server.name, server.path, server.uri});
 #endif
-    DIR* dir = opendir(mountsFolder().c_str());
-    if (!dir) return shares;
-    while (dirent* item = readdir(dir)) {
-        NetworkShare share = parseMountName(item->d_name);
+    for (const std::string& uri : mountedUris(gioList)) {
+        NetworkShare share = parseMountName(folderNameOf(uri));
         if (!share.uri.empty()) shares.push_back(std::move(share));
     }
-    closedir(dir);
     return shares;
 }
 

@@ -79,7 +79,7 @@ bool write(const std::vector<SavedServer>& servers)
 
 std::string pathOf(const std::string& address)
 {
-    for (const NetworkShare& share : NetworkShares::list())
+    for (const NetworkShare& share : NetworkShares::list(NetworkShares::gioList()))
         if (SavedServers::isOn(address, share)) return share.path;
     return {};
 }

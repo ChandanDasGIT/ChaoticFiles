@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <sys/stat.h>
+#include <utility>
 
 namespace {
 
@@ -97,6 +98,8 @@ PlacesController::PlacesController(QObject* parent)
     m_timer.start(kDriveCheckMs);
     updateDrives();
     connectSavedShares();
+    connect(this, &PlacesController::bookmarksChanged, this, &PlacesController::readPinIcons);
+    readPinIcons();
 }
 
 QString PlacesController::exampleAddress() const { return QString::fromStdString(NetworkShares::exampleAddress()); }
@@ -105,7 +108,8 @@ QVariantList PlacesController::bookmarks() const
 {
     QVariantList list;
     for (const QString& path : m_settings.value("places/bookmarks").toStringList()) {
-        const std::string icon = FolderIcons::read(path.toStdString());
+        const std::string folder = path.toStdString();
+        const std::string icon = NetworkShares::isOnServer(folder) ? m_pinIcons.value(path).toStdString() : FolderIcons::read(folder);
         list.append(QVariantMap {
             {"name", QString::fromStdString(PathBar::tabTitle(path.toStdString()))},
             {"path", path},
@@ -175,13 +179,50 @@ bool PlacesController::hasFolder(const QStringList& paths) const
     return std::any_of(paths.begin(), paths.end(), isFolder);
 }
 
+void PlacesController::refreshBookmarks()
+{
+    emit bookmarksChanged();
+}
+
+// A pinned folder on a server or phone may not answer, and the window must not wait for it.
+void PlacesController::readPinIcons()
+{
+    std::vector<std::string> paths;
+    for (const QString& path : m_settings.value("places/bookmarks").toStringList())
+        if (NetworkShares::isOnServer(path.toStdString())) paths.push_back(path.toStdString());
+    if (paths.empty()) return;
+    if (m_readingIcons) { m_readIconsAgain = true; return; }
+    m_readingIcons = true;
+    m_iconJob.start([this, paths](const BackgroundJob::Handle& handle) {
+        QHash<QString, QString> icons;
+        for (const std::string& path : paths) icons.insert(QString::fromStdString(path), QString::fromStdString(FolderIcons::read(path)));
+        handle.post([this, icons] {
+            QMetaObject::invokeMethod(this, [this, icons] {
+                m_readingIcons = false;
+                const bool again = std::exchange(m_readIconsAgain, false);
+                if (icons != m_pinIcons) {
+                    m_pinIcons = icons;
+                    emit bookmarksChanged();
+                } else if (again) {
+                    readPinIcons();
+                }
+            }, Qt::QueuedConnection);
+        });
+    });
+}
+
 void PlacesController::updateDrives()
 {
+    if (m_scanning) { m_scanAgain = true; return; }
+    m_scanning = true;
     m_scan.start([this](const BackgroundJob::Handle& handle) {
-        QVariantList drives = drivesList(Places::drives(), Drives::unmounted(), Phones::list());
-        QVariantList shares = sharesList(SavedServers::entries(NetworkShares::list(), SavedServers::list()));
+        const std::string gio = NetworkShares::gioList([&handle] { return handle.cancelled(); });
+        QVariantList drives = drivesList(Places::drives(), Drives::unmounted(), Phones::list(gio));
+        QVariantList shares = sharesList(SavedServers::entries(NetworkShares::list(gio), SavedServers::list()));
         handle.post([this, drives, shares] {
             QMetaObject::invokeMethod(this, [this, drives, shares] {
+                m_scanning = false;
+                if (std::exchange(m_scanAgain, false)) updateDrives();
                 if (drives == m_drives && shares == m_shares) return;
                 m_drives = drives;
                 m_shares = shares;
