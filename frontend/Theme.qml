@@ -164,7 +164,7 @@ QtObject {
     readonly property int scrollbarWidth:   10
     readonly property real hiddenOpacity:   0.6
 
-    // ---- quick look (Space on an image, full screen) ----
+    // ---- quick look (Space on a file, full screen) ----
     readonly property color quickLookBg:    "#0a0a0a"     // dark behind the picture, in both themes
     readonly property color quickLookText:  "#f2f2f2"
     readonly property color quickLookMuted: "#a0a0a0"
@@ -172,6 +172,16 @@ QtObject {
     readonly property int quickLookMargin:  32           // room round the picture
     readonly property int quickLookCloseMargin: 12      // the close button from the corner
     readonly property int quickLookCaptionGap: 12
+    readonly property real quickLookHandleSize: 0.04 // the shortest scrollbar handle, as a part of the height
+    readonly property color quickLookPaper: "#ffffff"    // a PDF page before it is drawn
+    readonly property int quickLookPageGap: 12
+    readonly property int quickLookCoverSize: 512
+    readonly property int quickLookControlsHeight: 32
+    readonly property int quickLookControlsWidth: 900
+    readonly property int quickLookVolumeWidth: 110
+    readonly property int quickLookTrackHeight: 4
+    readonly property int quickLookKnobSize: 12
+    readonly property int quickLookIdleMs: 3000     // how long the mouse rests before the controls of a video hide
     readonly property int quickLookIconSize: 48     // the picture icon shown while a big image loads
 
     // ---- preview panel ----

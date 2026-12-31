@@ -1,6 +1,7 @@
 #include "previewcontroller.h"
 
 #include "magic/magicfile.h"
+#include "preview/mediacontrols.h"
 
 #include <QFile>
 #include <QImageIOHandler>
@@ -55,4 +56,19 @@ QVariantMap PreviewController::imageDetails(const QString& path) const
         {"width", size.width()},
         {"height", size.height()},
     };
+}
+
+QUrl PreviewController::fileUrl(const QString& path) const
+{
+    return QUrl::fromLocalFile(path);
+}
+
+double PreviewController::steppedVolume(double volume, int steps) const
+{
+    return MediaControls::steppedVolume(volume, steps);
+}
+
+QString PreviewController::clockText(qint64 milliseconds) const
+{
+    return QString::fromStdString(MediaControls::clockText(milliseconds));
 }

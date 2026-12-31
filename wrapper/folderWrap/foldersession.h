@@ -39,7 +39,7 @@ class FolderSession : public QObject {
     Q_PROPERTY(QString selectionText READ selectionText NOTIFY selectionChanged)
     Q_PROPERTY(int currentRow READ currentRow NOTIFY selectionChanged)
     Q_PROPERTY(QString currentPath READ currentPath NOTIFY selectionChanged)
-    Q_PROPERTY(QVariantMap currentItem READ currentItem NOTIFY selectionChanged)    // {name, type, size, date, category, iconKey, colorKey}
+    Q_PROPERTY(QVariantMap currentItem READ currentItem NOTIFY selectionChanged)    // {name, path, type, size, date, category, preview, iconKey, colorKey}
     Q_PROPERTY(int sortKey READ sortKey NOTIFY sortChanged)
     Q_PROPERTY(bool sortAscending READ sortAscending NOTIFY sortChanged)
     Q_PROPERTY(int viewMode READ viewMode NOTIFY viewChanged)             // 0 details, 1 grid
@@ -97,7 +97,7 @@ public:
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void typeAhead(const QString& text);
-    Q_INVOKABLE bool stepToImage(int step);                  // selects the next (+1) or previous (-1) image; false if none
+    Q_INVOKABLE bool stepToSameKind(int step);               // selects the next (+1) or previous (-1) file quick look shows the same way; false if none
     Q_INVOKABLE void sortBy(int key);                        // the same column again flips the order
     Q_INVOKABLE void setViewMode(int mode);                  // these three are remembered for this folder
     Q_INVOKABLE void toggleViewMode();

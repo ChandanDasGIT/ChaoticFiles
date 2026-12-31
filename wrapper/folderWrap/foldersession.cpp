@@ -5,6 +5,7 @@
 #include "foldericons/foldericons.h"
 #include "format/format.h"
 #include "pathbar/pathbar.h"
+#include "preview/previewkind.h"
 #include "recent/recentfiles.h"
 #include "search/filesearch.h"
 #include "settingscontroller.h"
@@ -119,6 +120,8 @@ QVariantMap FolderSession::currentItem() const
         {"size", entry.isDirectory() ? QString() : qs(Format::exactSize(entry.size))},
         {"date", qs(Format::date(entry.modified))},
         {"category", QString::fromLatin1(categoryName(entry.category))},
+        {"path", qs(entry.path)},
+        {"preview", QString::fromLatin1(previewKindName(previewKind(entry.category)))},
         {"iconKey", qs(FolderIcons::iconOf(entry.customIcon))},
         {"colorKey", qs(FolderIcons::colorOf(entry.customIcon))},
     };
@@ -362,9 +365,9 @@ void FolderSession::typeAhead(const QString& text)
     if (row >= 0) moveCurrentTo(row, false);
 }
 
-bool FolderSession::stepToImage(int step)
+bool FolderSession::stepToSameKind(int step)
 {
-    const int row = m_tab->view.findCategory(FileCategory::Image, currentRow(), step);
+    const int row = m_tab->view.findSameKind(currentRow(), step);
     if (row < 0) return false;
     moveCurrentTo(row, false);
     return true;

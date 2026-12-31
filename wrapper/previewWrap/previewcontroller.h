@@ -2,11 +2,12 @@
 #include "tasks/backgroundjob.h"
 
 #include <QObject>
+#include <QUrl>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 // The start of a text file for the preview panel (PreviewController in QML), read off the UI thread,
-// and what quick look needs to show an image.
+// and what quick look needs to show an image or play a file.
 class PreviewController : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -22,6 +23,9 @@ public:
     Q_INVOKABLE void clear();
     // {url, animated, width, height} of an image, read from its header; width and height are as it is shown, turned upright
     Q_INVOKABLE QVariantMap imageDetails(const QString& path) const;
+    Q_INVOKABLE QUrl fileUrl(const QString& path) const;
+    Q_INVOKABLE double steppedVolume(double volume, int steps) const;
+    Q_INVOKABLE QString clockText(qint64 milliseconds) const;
 
 signals:
     void textChanged();

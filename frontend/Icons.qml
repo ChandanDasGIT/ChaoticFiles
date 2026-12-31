@@ -65,6 +65,7 @@ QtObject {
     readonly property string desktop:       "\uf390"   // desktop
     readonly property string documents:     "\uf15c"   // file-lines
     readonly property string downloads:     "\uf019"   // download
+    readonly property string volume:        "\uf028"   // volume-up
     readonly property string music:         "\uf001"   // music
     readonly property string pictures:      "\uf03e"   // image
     readonly property string videos:        "\uf03d"   // video

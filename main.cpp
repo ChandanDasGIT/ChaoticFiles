@@ -5,6 +5,7 @@
 #include <QTimer>
 
 #include "wrapper/appsWrap/appiconprovider.h"
+#include "wrapper/previewWrap/previewimageprovider.h"
 #include "wrapper/tabsWrap/filemanagerservice.h"
 #include "wrapper/tabsWrap/tabscontroller.h"
 #include "wrapper/thumbnailsWrap/thumbnailprovider.h"
@@ -60,6 +61,7 @@ int main(int argc, char *argv[])
         []() { QCoreApplication::exit(-1); },
         Qt::QueuedConnection);
     engine.addImageProvider("thumb", new ThumbnailProvider);
+    engine.addImageProvider("preview", new PreviewImageProvider);
     engine.addImageProvider("appicon", new AppIconProvider);
     engine.loadFromModule("ChaoticFiles", "Main");
 

@@ -124,6 +124,12 @@ fi
 copy_plugin iconengines libqsvgicon.so
 copy_plugin imageformats libqsvg.so
 
+# Video and audio in quick look: Qt's FFmpeg plugin and the FFmpeg libraries that come with Qt.
+copy_plugin multimedia libffmpegmediaplugin.so
+for f in "$QT_LIBS"/libav{codec,format,util}.so.* "$QT_LIBS"/libsw{resample,scale}.so.* "$QT_LIBS"/libQt6FFmpegStub-*.so.*; do
+  if [ -e "$f" ] && [ ! -e "$APPDIR/usr/lib/$(basename "$f")" ]; then cp -P "$f" "$APPDIR/usr/lib/"; fi
+done
+
 for lib in libQt6WaylandClient.so.6 libQt6WaylandEglClientHwIntegration.so.6 libQt6WlShellIntegration.so.6 libQt6Svg.so.6; do
   if [ ! -e "$APPDIR/usr/lib/$lib" ] && [ -e "$QT_LIBS/$lib" ]; then
     cp -L "$QT_LIBS/$lib" "$APPDIR/usr/lib/"

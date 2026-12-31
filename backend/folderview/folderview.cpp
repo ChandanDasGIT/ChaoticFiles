@@ -1,5 +1,7 @@
 #include "folderview/folderview.h"
 
+#include "preview/previewkind.h"
+
 #include "search/filesearch.h"
 
 #include <algorithm>
@@ -189,12 +191,14 @@ int FolderView::findTyped(const std::string& typed, int current) const
     return findPrefix(typed, std::max(current, 0));
 }
 
-int FolderView::findCategory(FileCategory category, int from, int step) const
+int FolderView::findSameKind(int from, int step) const
 {
-    if (step == 0) return -1;
+    if (step == 0 || from < 0 || from >= count()) return -1;
+    const PreviewKind kind = previewKind(at(from).category);
+    if (kind == PreviewKind::None) return -1;
     step = step > 0 ? 1 : -1;
     for (int row = from + step; row >= 0 && row < count(); row += step)
-        if (at(row).category == category) return row;
+        if (previewKind(at(row).category) == kind) return row;
     return -1;
 }
 
