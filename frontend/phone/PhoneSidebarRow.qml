@@ -5,6 +5,7 @@ Rectangle {
 
     property string name: ""
     property string icon: ""
+    property color iconColor: active ? Theme.accent : Theme.textMuted
     property bool active: false
     property bool dimmed: false
     property bool dot: false
@@ -32,7 +33,7 @@ Rectangle {
         text: root.icon
         font.family: Icons.fontFamily
         font.pixelSize: Theme.phoneIconSize
-        color: root.active ? Theme.accent : Theme.textMuted
+        color: root.iconColor
     }
     Text {
         anchors.left: glyph.right

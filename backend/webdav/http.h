@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -12,6 +13,7 @@ struct HttpRequest {
     std::string body;
     std::string uploadFile;                      // sent instead of the body
     std::string downloadFile;                    // the answer goes here instead of into the response
+    std::size_t bodyLimit = 0;                   // break off an answer longer than this; 0 is no limit
     bool freshLogin = false;                     // forget what it logged in with before
     int silenceMs = 0;                           // give up after this long without anything arriving
     std::function<void(std::uint64_t)> progress; // bytes so far

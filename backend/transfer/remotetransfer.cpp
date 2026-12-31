@@ -1,6 +1,7 @@
 #include "transfer/transfer.h"
 
 #include "directory/directorylister.h"
+#include "foldericons/foldericons.h"
 #include "pathbar/pathbar.h"
 #include "webdav/webdav.h"
 
@@ -171,6 +172,7 @@ bool Transfer::sendItem(const Item& item, const std::string& folder, const std::
             inside = std::move(listing.entries);
         } else {
             outcome = FileOps::createFolder(target);
+            if (outcome.ok) FolderIcons::copied(source, target);
         }
         if (outcome.ok) {
             for (const Item& child : item.children) complete = sendItem(child, target, inside, false) && complete;

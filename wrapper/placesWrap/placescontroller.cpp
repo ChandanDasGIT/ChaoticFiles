@@ -145,13 +145,19 @@ bool PlacesController::isBookmarked(const QString& path) const
 
 void PlacesController::pinUrls(const QList<QUrl>& urls, int index)
 {
-    QStringList folders;
-    for (const QUrl& url : urls) {
-        const QString path = url.adjusted(QUrl::StripTrailingSlash).toLocalFile();
-        if (isFolder(path)) folders << path;
-    }
-    if (folders.isEmpty()) emit message(QStringLiteral("Only folders can be pinned."));
-    else placeBookmarks(folders, index);
+    m_pinJob.start([this, urls, index](const BackgroundJob::Handle& handle) {        // a server or phone may not answer
+        QStringList folders;
+        for (const QUrl& url : urls) {
+            const QString path = url.adjusted(QUrl::StripTrailingSlash).toLocalFile();
+            if (isFolder(path)) folders << path;
+        }
+        handle.post([this, folders, index] {
+            QMetaObject::invokeMethod(this, [this, folders, index] {
+                if (folders.isEmpty()) emit message(QStringLiteral("Only folders can be pinned."));
+                else placeBookmarks(folders, index);
+            }, Qt::QueuedConnection);
+        });
+    });
 }
 
 void PlacesController::moveBookmark(const QString& path, int index)
@@ -172,11 +178,6 @@ void PlacesController::placeBookmarks(const QStringList& paths, int index)
     if (placed == saved) return;
     m_settings.setValue("places/bookmarks", placed);
     emit bookmarksChanged();
-}
-
-bool PlacesController::hasFolder(const QStringList& paths) const
-{
-    return std::any_of(paths.begin(), paths.end(), isFolder);
 }
 
 void PlacesController::refreshBookmarks()

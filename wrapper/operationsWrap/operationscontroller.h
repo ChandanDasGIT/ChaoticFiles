@@ -110,6 +110,7 @@ private:
 
     explicit OperationsController(QObject* parent);
 
+    void finishDrop(QStringList paths, const QString& destination, Qt::KeyboardModifiers keys, bool sameDevice);
     int addOperation(const QString& title);
     int rowOf(int id) const;
     void update(int id, const QString& detail, double progress);
@@ -127,6 +128,7 @@ private:
 
     QList<std::shared_ptr<Operation>> m_operations;
     QList<Conflict> m_conflicts;
+    QList<std::shared_ptr<BackgroundJob>> m_drops;       // finding out whether a drop moves or copies
     UndoStack m_undo;
     int m_nextId = 1;
 };

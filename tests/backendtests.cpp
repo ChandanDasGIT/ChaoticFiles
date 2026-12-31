@@ -8,6 +8,7 @@
 #include "directory/directorylister.h"
 #include "drives/drives.h"
 #include "fileops/fileops.h"
+#include "foldericons/foldericonlist.h"
 #include "foldericons/foldericons.h"
 #include "folderviews/folderviews.h"
 #include "filetype/filetype.h"
@@ -47,6 +48,7 @@
 #include "undo/undostack.h"
 #include "watcher/folderwatcher.h"
 #include "webdav/davlisting.h"
+#include "webdav/remotefile.h"
 #include "webdav/webdav.h"
 
 #include <pthread.h>
@@ -1289,6 +1291,28 @@ static void testFolderViews(const fs::path& root)
     else unsetenv("XDG_CONFIG_HOME");
 }
 
+static void testFolderIconList(const fs::path& root)
+{
+    using namespace FolderIconList;
+    const char* before = std::getenv("XDG_CONFIG_HOME");
+    const std::string old = before ? before : "";
+    setenv("XDG_CONFIG_HOME", (root / "iconlist").c_str(), 1);
+    CHECK(find("/a").empty() && set("/a", "music;green") && set("/a/b\\c\nd", ";red") && set("/ab", "star;"));
+    CHECK(find("/a") == "music;green" && find("/a/b\\c\nd") == ";red");
+    std::ifstream file(filePath());
+    CHECK(std::count(std::istreambuf_iterator<char>(file), {}, '\n') == 3);
+    moved("/a", "/x/a");
+    CHECK(find("/a").empty() && find("/x/a") == "music;green" && find("/x/a/b\\c\nd") == ";red" && find("/ab") == "star;");
+    copied("/x/a", "/y");
+    CHECK(find("/x/a") == "music;green" && find("/y") == "music;green" && find("/y/b\\c\nd") == ";red");
+    forget("/y");
+    CHECK(find("/y").empty() && find("/y/b\\c\nd").empty() && set("/ab", "") && find("/ab").empty());
+    forget("/x");
+    CHECK(fs::file_size(filePath()) == 0);
+    if (before) setenv("XDG_CONFIG_HOME", old.c_str(), 1);
+    else unsetenv("XDG_CONFIG_HOME");
+}
+
 static void testFolderIcons(const fs::path& root)
 {
     CHECK(FolderIcons::make("music", "green") == "music;green");
@@ -1650,6 +1674,7 @@ struct FakeServer {
     std::set<std::string> folders {"/dav"};
     std::vector<std::string> asked;
     bool breakUploads = false;
+    bool wholeOnly = false;                                   // can't send a part of a file
 
     HttpResponse answer(const HttpRequest& request)
     {
@@ -1704,6 +1729,13 @@ struct FakeServer {
         }
         if (!isFile && !isFolder) return {404, "", HttpFailure::None};
         if (request.method == "GET") {
+            std::string range;
+            for (const auto& [name, value] : request.headers) if (name == "Range") range = value;
+            if (!range.empty() && !wholeOnly) {
+                const std::size_t from = std::stoul(range.substr(6)), to = std::stoul(range.substr(range.find('-') + 1));
+                return {206, files[path].substr(from, to - from + 1), HttpFailure::None};
+            }
+            if (request.downloadFile.empty()) return {200, files[path], HttpFailure::None};
             std::ofstream(request.downloadFile, std::ios::binary) << files[path];
             return {200, "", HttpFailure::None};
         }
@@ -1808,16 +1840,48 @@ static void testWebDav(const fs::path& root)
     WebDav::list(there + "/f");
     CHECK(WebDav::isAtHand(here + "/pics/n.txt", copy) && copy == here + "/pics/n.txt" && !WebDav::isAtHand(there + "/f/g.txt", copy));
     CHECK(WebDav::localCopy(there + "/f/g.txt", copy, {}, {}).ok && WebDav::isAtHand(there + "/f/g.txt", copy) && fs::exists(copy) && fs::path(copy).filename() == "g.txt");
-    // small previews: pictures on the server too, and a file is only downloaded once
-    CHECK(Thumbnails::changedAt(there + "/f/g.txt", "image") && !Thumbnails::changedAt(there + "/f/g.txt", "pdf"));
+    // small previews: files on the server too, except songs, and a file is only downloaded once
+    CHECK(Thumbnails::changedAt(there + "/f/g.txt", "image") && Thumbnails::changedAt(there + "/f/g.txt", "pdf") && Thumbnails::changedAt(there + "/f/g.txt", "video")
+          && !Thumbnails::changedAt(there + "/f/g.txt", "audio"));
     CHECK(!Thumbnails::changedAt(there + "/f/none.png", "image") && Thumbnails::changedAt(here + "/pics/n.txt", "pdf"));
-    CHECK(Thumbnails::source(here + "/pics/n.txt", {}) == here + "/pics/n.txt" && Thumbnails::source(there + "/f/g.txt", {}) == copy);
+    CHECK(Thumbnails::source(here + "/pics/n.txt", "image", {}) == here + "/pics/n.txt" && Thumbnails::source(there + "/f/g.txt", "pdf", {}) == copy);
+    CHECK(Thumbnails::source(there + "/f/none.mp4", "video", {}) == there + "/f/none.mp4");
     WebDav::clearCopies();
-    CHECK(!fs::exists(copy) && Thumbnails::source(there + "/f/g.txt", {}) == copy && fs::exists(copy));
+    CHECK(!fs::exists(copy) && Thumbnails::source(there + "/f/g.txt", "image", {}) == copy && fs::exists(copy));
     CHECK(std::distance(fs::directory_iterator(fs::path(copy).parent_path()), fs::directory_iterator()) == 1);
-    CHECK(Thumbnails::source(there + "/f/none.png", {}).empty());
+    CHECK(Thumbnails::source(there + "/f/none.png", "image", {}).empty());
     WebDav::clearCopies();
     CHECK(!fs::exists(copy));
+
+    // a file read here and there, over the edges of what is asked for at once
+    std::string film(700 * 1024, '\0');
+    for (std::size_t i = 0; i < film.size(); ++i) film[i] = static_cast<char>(i * 31 + i / 997);
+    server.files["/dav/f/film.mp4"] = film;
+    WebDav::list(there + "/f");
+    CHECK(!RemoteFile::open(here + "/pics/n.txt", {}));
+    const auto remote = RemoteFile::open(there + "/f/film.mp4", {});
+    std::string part(300 * 1024, '\0');
+    CHECK(remote && remote->size() == film.size());
+    CHECK(remote->read(200 * 1024, part.data(), part.size()) == 300 * 1024 && part == film.substr(200 * 1024, part.size()));
+    const std::size_t questions = server.asked.size();
+    CHECK(remote->read(1000, part.data(), 500) == 500 && part.substr(0, 500) == film.substr(1000, 500) && server.asked.size() == questions);
+    CHECK(remote->read(film.size() - 10, part.data(), 500) == 10 && part.substr(0, 10) == film.substr(film.size() - 10));
+    CHECK(remote->read(film.size(), part.data(), 500) == -1);
+    server.wholeOnly = true;
+    CHECK(RemoteFile::open(there + "/f/film.mp4", {})->read(0, part.data(), 500) == -1);
+    server.wholeOnly = false;
+
+    // what takes up the space there; looking into other folders doesn't make the app forget the one that is shown
+    server.folders.insert("/dav/f/deep");
+    server.files["/dav/f/deep/a.bin"] = std::string(5000, 'a');
+    WebDav::list(there);
+    Entry shown;
+    const UsageReport usage = scanUsage(there, {}, {});
+    CHECK(usage.finished && usage.unreadable == 0 && usage.items.front().name == "f" && usage.items.front().bytes >= film.size() + 5000);
+    CHECK(WebDav::known(there + "/f", shown) && !WebDav::known(there + "/f/deep/a.bin", shown));
+    server.files.erase("/dav/f/film.mp4");
+    server.files.erase("/dav/f/deep/a.bin");
+    server.folders.erase("/dav/f/deep");
 
     // uploads: what may go, and files another app only gives the content of
     CHECK(WebDav::onlyServer() == there && WebDav::canUpload({here + "/pics"}));
@@ -2606,6 +2670,7 @@ int main()
     testApps();
     testDefaultApps(root);
     testDropTargets();
+    testFolderIconList(root);
     testFolderIcons(root);
     testFolderViews(root);
     testSearch(root);

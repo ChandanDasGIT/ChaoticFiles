@@ -86,8 +86,7 @@ QImage makeThumbnail(const QString& kind, const QString& path, const std::atomic
     }
 
 #ifdef Q_OS_ANDROID
-    Q_UNUSED(cancelled)
-    if (kind == QLatin1String("video")) return AndroidMedia::videoFrame(path, kCacheSize);
+    if (kind == QLatin1String("video")) return AndroidMedia::videoFrame(path, kCacheSize, [&cancelled] { return cancelled.load(); });
     if (kind == QLatin1String("pdf")) {
         const PdfFile file = AndroidMedia::pdf(path);
         return file.pages.empty() ? QImage() : AndroidMedia::pdfPage(path, 1, QSizeF(file.pages[0].width, file.pages[0].height)
@@ -158,7 +157,7 @@ private:
         const QString failPath = QString::fromStdString(Thumbnails::failPath(path));
         if (isAudio && QImage(failPath).text(QStringLiteral("Thumb::MTime")) == mtime) return {};
 
-        const std::string source = Thumbnails::source(path, [this] { return m_cancelled.load(); });
+        const std::string source = Thumbnails::source(path, m_kind.toStdString(), [this] { return m_cancelled.load(); });
         if (source.empty()) return {};
         QImage image = makeThumbnail(m_kind, QString::fromStdString(source), m_cancelled);
         if (image.isNull()) {

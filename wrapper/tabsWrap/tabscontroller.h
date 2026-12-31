@@ -1,5 +1,6 @@
 #pragma once
 #include "tabs/tabmanager.h"
+#include "tasks/backgroundjob.h"
 
 #include <QAbstractListModel>
 #include <QList>
@@ -70,9 +71,11 @@ private:
 
     FolderSession* insertTab(const std::shared_ptr<Tab>& tab, int index);
     void showIn(const std::vector<std::pair<QString, QString>>& places, bool reuseCurrent);   // folder, name to select
+    void openInTabs(const std::vector<std::string>& folders);
     void updateCurrent(FolderSession* previous);
 
     TabManager m_tabs;
     QList<FolderSession*> m_sessions;
     QStringList m_cutPaths;
+    BackgroundJob m_openJob;
 };

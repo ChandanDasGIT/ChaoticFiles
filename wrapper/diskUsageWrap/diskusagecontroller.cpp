@@ -28,7 +28,7 @@ DiskUsageController::DiskUsageController(QObject* parent)
 
 bool DiskUsageController::canGoUp() const
 {
-    return m_folder != QStringLiteral("/");
+    return !PathBar::isTop(m_folder.toStdString());
 }
 
 void DiskUsageController::show(const QString& folder)

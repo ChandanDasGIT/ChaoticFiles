@@ -32,6 +32,8 @@ public:
     std::uint64_t selectedSize() const;                  // files only; folders count as nothing here
     std::vector<std::string> selectedPaths() const;      // in row order
 
+    bool hasSelectedFolder() const;
+
     void click(int row, ClickMode mode);
     void moveCurrent(int row, bool extend);              // the keyboard: `row` is clamped to the list
     void selectAll();

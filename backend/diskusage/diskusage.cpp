@@ -1,6 +1,7 @@
 #include "diskusage/diskusage.h"
 
 #include "folderscan/folderscan.h"
+#include "webdav/webdav.h"
 
 #include <algorithm>
 #include <chrono>
@@ -24,11 +25,52 @@ void add(UsageReport& report, UsageItem item)
     }
 }
 
+// a server only tells the size of a file, so each folder has to be asked for what is in it
+bool addRemote(const std::string& path, UsageItem& item, std::uint64_t& unreadable, const std::function<bool()>& cancelled)
+{
+    const WebDav::Listing inside = WebDav::list(path, cancelled, false);
+    if (cancelled && cancelled()) return false;
+    if (!inside.outcome.ok) ++unreadable;
+    for (const Entry& entry : inside.entries) {
+        if (entry.isDirectory()) {
+            if (!addRemote(entry.path, item, unreadable, cancelled)) return false;
+        } else {
+            item.bytes += entry.size;
+            ++item.files;
+        }
+    }
+    return true;
+}
+
+UsageReport scanRemote(const std::string& path, const std::function<void(const UsageReport&)>& progress, const std::function<bool()>& cancelled)
+{
+    UsageReport report;
+    const WebDav::Listing here = WebDav::list(path, cancelled, false);
+    if (cancelled && cancelled()) return report;
+    if (!here.outcome.ok) report.unreadable = 1;
+    report.count = here.entries.size();
+    for (const Entry& entry : here.entries) {
+        UsageItem item {entry.name, entry.path, entry.size, 1, entry.isDirectory()};
+        if (item.folder) {
+            item.bytes = item.files = 0;
+            report.current = entry.name;
+            if (progress) progress(report);
+            if (!addRemote(entry.path, item, report.unreadable, cancelled)) return report;
+        }
+        add(report, std::move(item));
+        ++report.done;
+    }
+    report.current.clear();
+    report.finished = true;
+    return report;
+}
+
 } // namespace
 
 UsageReport scanUsage(const std::string& path, const std::function<void(const UsageReport&)>& progress,
                       const std::function<bool()>& cancelled)
 {
+    if (WebDav::isRemote(path)) return scanRemote(path, progress, cancelled);
     UsageReport report;
     struct stat folder {};
     DIR* dir = stat(path.c_str(), &folder) == 0 ? opendir(path.c_str()) : nullptr;

@@ -60,11 +60,12 @@ private:
     void collect(const std::string& path);
     void setSection(PropertySection section);
     void showTotals(const FolderScan& scan);             // the Size rows and the Contents section
-    void readMode();                                    // canSetExecutable and executable, from the file now
+    void showFresh(const std::vector<PropertySection>& fresh);      // the rows that show the mode; the rest stays as it is
     void toUi(const BackgroundJob::Handle& handle, quint64 generation, std::function<void()> work);
 
     BackgroundJob m_job;
     BackgroundJob m_hashJob;
+    BackgroundJob m_modeJob;
     quint64 m_generation = 0;
     QString m_path;
     bool m_open = false;

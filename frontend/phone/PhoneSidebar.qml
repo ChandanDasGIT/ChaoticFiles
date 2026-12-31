@@ -26,7 +26,8 @@ Drawer {
     component PlaceRow: PhoneSidebarRow {
         required property var modelData
         name: modelData.name
-        icon: Icons.forPlace(modelData.kind)
+        icon: modelData.iconKey ? Icons.forFolder(modelData.iconKey) : Icons.forPlace(modelData.kind)
+        iconColor: modelData.iconKey || modelData.colorKey ? Theme.folderColor(modelData.colorKey) : active ? Theme.accent : Theme.textMuted
         active: modelData.path !== "" && root.session?.path === modelData.path
         dimmed: modelData.path === ""
         onClicked: root.go(modelData)

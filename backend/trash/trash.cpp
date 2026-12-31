@@ -1,5 +1,6 @@
 #include "trash/trash.h"
 
+#include "foldericons/foldericons.h"
 #include "mounts/mounts.h"
 #include "pathbar/pathbar.h"
 #include "webdav/webdav.h"
@@ -203,6 +204,7 @@ int trashInto(const std::string& trash, const std::string& path, const std::stri
         unlink(infoPath.c_str());
         return error;
     }
+    FolderIcons::moved(path, target);
     if (trashedPath) *trashedPath = target;
     return 0;
 }

@@ -1,10 +1,16 @@
 #include "foldericons/foldericons.h"
 
+#ifdef __ANDROID__
+#include "foldericons/foldericonlist.h"
+#include "webdav/webdav.h"
+#endif
+
 #include <cerrno>
 #include <cstring>
 #include <sys/stat.h>
 #include <sys/xattr.h>
 
+#ifndef __ANDROID__
 namespace {
 
 constexpr const char* kAttribute = "user.chaoticfiles.icon";
@@ -22,8 +28,31 @@ std::string errorSentence(int error)
 }
 
 } // namespace
+#endif
 
 namespace FolderIcons {
+
+#ifdef __ANDROID__
+
+std::string read(const std::string& path) { return FolderIconList::find(path); }
+
+Outcome write(const std::string& path, const std::string& value)
+{
+    struct stat info {};
+    if (!WebDav::isRemote(path)) {
+        if (stat(path.c_str(), &info) != 0) return {false, "The folder no longer exists."};
+        if (!S_ISDIR(info.st_mode)) return {};
+    } else if (Entry entry; WebDav::known(path, entry) && !entry.isDirectory()) {
+        return {};
+    }
+    return FolderIconList::set(path, value) ? Outcome {} : Outcome {false, "The folder icon was not saved."};
+}
+
+void moved(const std::string& from, const std::string& to) { FolderIconList::moved(from, to); }
+void copied(const std::string& from, const std::string& to) { FolderIconList::copied(from, to); }
+void forget(const std::string& path) { FolderIconList::forget(path); }
+
+#else
 
 std::string read(const std::string& path)
 {
@@ -45,6 +74,12 @@ Outcome write(const std::string& path, const std::string& value)
     }
     return {};
 }
+
+void moved(const std::string&, const std::string&) {}
+void copied(const std::string&, const std::string&) {}
+void forget(const std::string&) {}
+
+#endif
 
 std::string iconOf(const std::string& value)
 {

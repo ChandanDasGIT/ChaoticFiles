@@ -1,6 +1,7 @@
 #include "webdav/davlisting.h"
 
 #include "filetype/filetype.h"
+#include "foldericons/foldericons.h"
 
 #include <algorithm>
 #include <cctype>
@@ -168,6 +169,7 @@ std::vector<Entry> entries(const std::string& xml, const std::string& folder)
         entry.modified = item->modified;
         entry.hidden = entry.name[0] == '.';
         detectFileType(entry);
+        if (item->folder) entry.customIcon = FolderIcons::read(entry.path);
         found.push_back(std::move(entry));
     }
     return found;

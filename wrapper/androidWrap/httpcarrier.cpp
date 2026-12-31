@@ -101,6 +101,11 @@ void HttpCarrier::start(const std::shared_ptr<HttpRequest>& request, const std::
         reply->abort();
     };
     if (target) connect(reply, &QNetworkReply::readyRead, reply, keep);
+    if (request->bodyLimit > 0) connect(reply, &QNetworkReply::readyRead, reply, [reply, request, broken] {
+        if (static_cast<std::size_t>(reply->bytesAvailable()) <= request->bodyLimit) return;
+        *broken = HttpFailure::Other;
+        reply->abort();
+    });
     if (request->progress) {
         const auto tell = [request](qint64 done, qint64) { if (done > 0) request->progress(static_cast<std::uint64_t>(done)); };
         if (target) connect(reply, &QNetworkReply::downloadProgress, reply, tell);

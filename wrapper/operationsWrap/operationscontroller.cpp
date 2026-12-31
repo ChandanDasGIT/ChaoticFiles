@@ -310,7 +310,20 @@ void OperationsController::dropUrls(const QList<QUrl>& urls, const QString& dest
     if (PathBar::isVirtual(destination.toStdString())) return;
 
     const Qt::KeyboardModifiers keys = QGuiApplication::queryKeyboardModifiers();
-    bool moving = FileOps::onSameDevice(paths.first().toStdString(), destination.toStdString());
+    auto job = std::make_shared<BackgroundJob>();
+    m_drops.append(job);
+    job->start([this, job = job.get(), paths, destination, keys](const BackgroundJob::Handle& handle) {     // a server or phone may not answer
+        const bool sameDevice = FileOps::onSameDevice(paths.first().toStdString(), destination.toStdString());
+        toUi(handle, [this, job, paths, destination, keys, sameDevice] {
+            finishDrop(paths, destination, keys, sameDevice);
+            m_drops.removeIf([job](const auto& drop) { return drop.get() == job; });
+        });
+    });
+}
+
+void OperationsController::finishDrop(QStringList paths, const QString& destination, Qt::KeyboardModifiers keys, bool sameDevice)
+{
+    bool moving = sameDevice;
     if (keys & Qt::ControlModifier) moving = false;
     if (keys & Qt::ShiftModifier) moving = true;
 

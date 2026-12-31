@@ -170,13 +170,25 @@ void TabsController::openInBackground(const QString& path)
 
 void TabsController::openFolders(const QList<QUrl>& urls)
 {
+    m_openJob.start([this, urls](const BackgroundJob::Handle& handle) {              // a server or phone may not answer
+        std::vector<std::string> folders;
+        for (const QUrl& url : urls) {
+            const QString local = url.adjusted(QUrl::StripTrailingSlash).toLocalFile();
+            if (local.isEmpty()) continue;                       // not a local file
+            const std::string path = PathBar::normalize(local.toStdString());
+            if (PathBar::isDirectory(path)) folders.push_back(path);
+        }
+        handle.post([this, folders] {
+            QMetaObject::invokeMethod(this, [this, folders] { openInTabs(folders); }, Qt::QueuedConnection);
+        });
+    });
+}
+
+void TabsController::openInTabs(const std::vector<std::string>& folders)
+{
     FolderSession* previous = currentSession();
     int opened = -1;
-    for (const QUrl& url : urls) {
-        const QString local = url.adjusted(QUrl::StripTrailingSlash).toLocalFile();
-        if (local.isEmpty()) continue;                       // not a local file
-        const std::string path = PathBar::normalize(local.toStdString());
-        if (!PathBar::isDirectory(path)) continue;
+    for (const std::string& path : folders) {
         opened = m_tabs.count();
         insertTab(m_tabs.open(path, opened), opened);
     }

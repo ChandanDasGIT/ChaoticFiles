@@ -52,6 +52,9 @@ Window {
             ]
         } else {
             if (one && !folder) entries.push({text: "Open With…", icon: Icons.open, action: done(() => FileOpener.openWith(items[0]))})
+            if (folder) entries.push({text: "Open in New Tab", icon: Icons.newTab, action: done(() => TabsController.openInBackground(items[0]))})
+            if (session.hasSelectedFolder())
+                entries.push({text: "Change Icon…", icon: Icons.palette, action: done(() => actions.changeFolderIcon(items))})
             entries.push({text: "Cut", icon: Icons.cut, action: done(actions.cut)})
             entries.push({text: "Copy", icon: Icons.copy, action: done(actions.copy)})
             if (one) entries.push({text: "Rename…", icon: Icons.rename, action: actions.rename})
@@ -63,6 +66,7 @@ Window {
             if (folder && !PlacesController.isBookmarked(items[0]))
                 entries.push({text: "Pin to Sidebar", icon: Icons.pin, action: done(() => PlacesController.addBookmark(items[0]))})
             entries.push({text: "Copy Path", icon: Icons.copy, action: done(() => session.copyPaths())})
+            if (folder) entries.push({text: "Disk Usage", icon: Icons.diskUsage, action: done(() => DiskUsageController.show(items[0]))})
         }
         entries.push({text: "Select All", icon: Icons.check, action: () => session.selectAll()})
         entries.push({text: "Properties", icon: Icons.info, action: done(actions.properties)})
@@ -82,7 +86,8 @@ Window {
             {text: "New File…", icon: Icons.newFile, enabled: session.canWrite, action: actions.newFile},
             {text: OperationsController.undoText, icon: Icons.undo, enabled: OperationsController.canUndo, action: () => OperationsController.undo()},
         ]
-        menu.entries = entries.concat([
+        if (!session.isTrash) entries.push({text: "Disk Usage", icon: Icons.diskUsage, enabled: session.canWrite, action: () => DiskUsageController.show(session.path)})
+        menu.entries = [{text: "New Tab", icon: Icons.newTab, action: () => TabsController.newTab()}, {separator: true}].concat(entries, [
             {text: "Refresh", icon: Icons.refresh, action: () => session.refresh()},
             {text: "Show Hidden Files", icon: Icons.eye, checked: SettingsController.showHidden,
              action: () => SettingsController.showHidden = !SettingsController.showHidden},
@@ -175,6 +180,7 @@ Window {
             onPlacesClicked: sidebar.open()
             onSearchClicked: searchBar.start()
             onSelectionEnded: window.endSelection()
+            onTabLeaving: window.endSelection()
             onMenuRequested: (sceneX, sceneY) => window.selecting ? window.showSelectionMenu(sceneX, sceneY) : window.showFolderMenu(sceneX, sceneY)
         }
         PhoneSearchBar {
@@ -188,16 +194,19 @@ Window {
             width: parent.width
             height: searchBar.open ? searchBar.height : topBar.height
         }
-        PhoneFileList {
-            anchors.top: header.bottom
-            anchors.bottom: parent.bottom
-            width: parent.width
-            visible: StorageAccess.granted
-            session: window.session
-            selecting: window.selecting
-            endSpace: uploadButton.visible ? uploadButton.height + 2 * Theme.phonePadding : 0
-            onOpened: (row) => window.openRow(row)
-            onMenuRequested: (row, sceneX, sceneY) => window.showRowMenu(row, sceneX, sceneY)
+        Repeater {                                  // one list for each tab, so each stays where it was
+            model: TabsController
+            delegate: PhoneFileList {
+                required property bool isCurrent
+                anchors.top: header.bottom
+                anchors.bottom: screen.bottom
+                width: screen.width
+                visible: StorageAccess.granted && isCurrent
+                selecting: isCurrent && window.selecting
+                endSpace: uploadButton.visible ? uploadButton.height + 2 * Theme.phonePadding : 0
+                onOpened: (row) => window.openRow(row)
+                onMenuRequested: (row, sceneX, sceneY) => window.showRowMenu(row, sceneX, sceneY)
+            }
         }
         AccessPage {
             anchors.top: header.bottom
@@ -282,6 +291,10 @@ Window {
         id: actions
         session: window.session
         onDialogClosed: screen.forceActiveFocus()
+    }
+    DiskUsageDialog {
+        onClosed: screen.forceActiveFocus()
+        onGoToFolder: (folder) => window.session.navigate(folder)
     }
     PropertiesDialog { onClosed: screen.forceActiveFocus() }
     PhoneUpdateDialog { onClosed: screen.forceActiveFocus() }

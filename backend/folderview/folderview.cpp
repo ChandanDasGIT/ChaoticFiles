@@ -112,6 +112,13 @@ std::vector<std::string> FolderView::selectedPaths() const
     return paths;
 }
 
+bool FolderView::hasSelectedFolder() const
+{
+    for (int row = 0; row < count(); ++row)
+        if (at(row).isDirectory() && isSelected(row)) return true;
+    return false;
+}
+
 void FolderView::click(int row, ClickMode mode)
 {
     if (row < 0 || row >= count()) return;

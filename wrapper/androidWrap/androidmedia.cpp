@@ -1,5 +1,7 @@
 #include "androidmedia.h"
 
+#include "webdav/remotefile.h"
+
 #include <QJniEnvironment>
 #include <QJniObject>
 
@@ -20,6 +22,14 @@ QImage toImage(const QJniObject& bitmap)
 }
 
 jstring text(const QJniObject& string) { return string.object<jstring>(); }
+
+jint readPart(JNIEnv* env, jclass, jlong file, jlong position, jbyteArray buffer, jint offset, jint size)
+{
+    std::string data(static_cast<std::size_t>(size), '\0');
+    const auto got = reinterpret_cast<RemoteFile*>(file)->read(static_cast<std::uint64_t>(position), data.data(), data.size());
+    if (got > 0) env->SetByteArrayRegion(buffer, offset, static_cast<jsize>(got), reinterpret_cast<const jbyte*>(data.data()));
+    return static_cast<jint>(got);
+}
 
 } // namespace
 
@@ -55,8 +65,14 @@ QImage pdfPart(const QString& path, int page, const QSize& size, const QRect& pa
                                                       jint(part.width()), jint(part.height())));
 }
 
-QImage videoFrame(const QString& path, int size)
+QImage videoFrame(const QString& path, int size, std::function<bool()> cancelled)
 {
+    if (const auto file = RemoteFile::open(path.toStdString(), std::move(cancelled))) {
+        static const bool ready = QJniEnvironment().registerNativeMethods(kReader, {{"readPart", "(JJ[BII)I", reinterpret_cast<void*>(readPart)}});
+        if (!ready) return {};
+        return toImage(QJniObject::callStaticObjectMethod(kReader, "remoteVideoFrame", "(JJI)Landroid/graphics/Bitmap;",
+                                                          reinterpret_cast<jlong>(file.get()), static_cast<jlong>(file->size()), jint(size)));
+    }
     const QJniObject name = QJniObject::fromString(path);
     return toImage(QJniObject::callStaticObjectMethod(kReader, "videoFrame", "(Ljava/lang/String;I)Landroid/graphics/Bitmap;", text(name), jint(size)));
 }

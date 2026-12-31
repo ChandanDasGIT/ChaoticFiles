@@ -1,5 +1,6 @@
 #include "fileops/fileops.h"
 
+#include "foldericons/foldericons.h"
 #include "format/format.h"
 #include "pathbar/pathbar.h"
 #include "webdav/webdav.h"
@@ -120,6 +121,7 @@ Outcome rename(const std::string& from, const std::string& to)
         if (lstat(to.c_str(), &info) == 0) return failure(to, EEXIST);
         if (::rename(from.c_str(), to.c_str()) != 0) return failure(from, errno);
     }
+    FolderIcons::moved(from, to);
     return {};
 }
 
@@ -185,6 +187,7 @@ Outcome removeTree(const std::string& path, const std::function<bool()>& cancell
     Outcome outcome = removeContents(fd, info.st_dev, path, cancelled);
     if (!outcome.ok) return outcome;
     if (rmdir(path.c_str()) != 0) return failure(path, errno);
+    FolderIcons::forget(path);
     return {};
 }
 

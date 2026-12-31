@@ -213,6 +213,10 @@ QtObject {
     readonly property color phoneSwitchKnob: isDark ? "#0b2a4a" : "#ffffff"
     readonly property int phonePadding:     16
     readonly property int phoneButtonHeight: 48
+    readonly property int phoneTabHeight:   40
+    readonly property int phoneTabWidth:    150
+    readonly property int phoneTabClose:    36
+    readonly property int phoneHandleReach: 32      // how far below a text box a finger still moves its cursor
     readonly property int phoneRoundButtonSize: 56
     readonly property int phoneTitleSize:   18
     readonly property int phoneFontSize:    16
@@ -260,6 +264,8 @@ QtObject {
     readonly property int dialogButtonHeight: phone ? 44 : 32
     readonly property int dialogButtonMinWidth: phone ? 56 : 88
     readonly property int dialogButtonPadding: phone ? 11 : 14
+    readonly property int dialogFieldHeight: phone ? 52 : addressHeight
+    readonly property int dialogFieldGap:   phone ? 26 : 10     // room for the cursor's handle
     readonly property int dialogProblemLines: 3      // room kept for an error
     readonly property int progressHeight:   6
     readonly property int updateNotesHeight: 220
@@ -287,7 +293,7 @@ QtObject {
     readonly property int folderPreviewSize: 44
     readonly property int usageWidth:       640
     readonly property int usageHeight:      560
-    readonly property int usageRowHeight:   34
+    readonly property int usageRowHeight:   phone ? 48 : 34
     readonly property int usageBarHeight:   4
     readonly property int usageSizeWidth:   90
     readonly property int settingsWidth:    560

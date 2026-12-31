@@ -113,6 +113,7 @@ public:
     Q_INVOKABLE void zoomGrid(int steps);
     Q_INVOKABLE QStringList selectedPaths() const;           // the selection, or the folder itself if nothing is selected
     Q_INVOKABLE QStringList selectedItems() const;           // only what is selected: anything that changes files uses this
+    Q_INVOKABLE bool hasSelectedFolder() const { return m_tab->view.hasSelectedFolder(); }
     Q_INVOKABLE QString selectedUrlText() const;             // for dragging: file URLs, one per line
     Q_INVOKABLE void setFilter(const QString& text);         // narrows this folder as you type
     Q_INVOKABLE void search(const QString& text, bool insideFiles = false);   // everything below this folder

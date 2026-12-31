@@ -1,6 +1,7 @@
 #include "transfer/transfer.h"
 
 #include "fileops/fileops.h"
+#include "foldericons/foldericons.h"
 #include "pathbar/pathbar.h"
 
 #include <cerrno>
@@ -280,6 +281,7 @@ bool Transfer::processItem(const std::string& source, const std::string& request
         const int status = overwrite ? ::rename(source.c_str(), target.c_str())
                                      : ::renameat2(AT_FDCWD, source.c_str(), AT_FDCWD, target.c_str(), RENAME_NOREPLACE);
         if (status == 0) {
+            FolderIcons::moved(source, target);
             m_progress.bytesDone += bytes;
             m_progress.filesDone += files;
             report(PathBar::baseName(source));
@@ -364,6 +366,7 @@ bool Transfer::copyFolder(const std::string& source, const std::string& target)
         if (sourceFd >= 0 && targetFd >= 0) copyUserAttributes(sourceFd, targetFd);
         if (sourceFd >= 0) close(sourceFd);
         if (targetFd >= 0) close(targetFd);
+        FolderIcons::copied(source, target);
         chmod(target.c_str(), from.st_mode & 07777);
         const struct timespec times[2] = {from.st_atim, from.st_mtim};
         utimensat(AT_FDCWD, target.c_str(), times, 0);

@@ -1,5 +1,6 @@
 #include "webdav/webdav.h"
 
+#include "foldericons/foldericons.h"
 #include "pathbar/pathbar.h"
 #include "webdav/davlisting.h"
 
@@ -209,7 +210,10 @@ Outcome relocate(const std::string& method, const std::string& from, const std::
     const HttpResponse response = send(request);
     forgetListing(from);
     forgetListing(to);
-    return outcomeOf(response, PathBar::baseName(response.status == 412 ? to : from));
+    const Outcome outcome = outcomeOf(response, PathBar::baseName(response.status == 412 ? to : from));
+    if (outcome.ok && method == "MOVE") FolderIcons::moved(from, to);
+    else if (outcome.ok) FolderIcons::copied(from, to);
+    return outcome;
 }
 
 void setModified(const std::string& file, std::int64_t modified)
@@ -333,7 +337,7 @@ std::string address(const std::string& path)
     return find(path, connection) ? connection.base + path.substr(connection.prefix.size()) : std::string();
 }
 
-Listing list(const std::string& folder, const Cancelled& cancelled)
+Listing list(const std::string& folder, const Cancelled& cancelled, bool keep)
 {
     Connection connection;
     if (!find(folder, connection)) return {notConnected(), {}};
@@ -346,6 +350,7 @@ Listing list(const std::string& folder, const Cancelled& cancelled)
         return {outcome, {}};
     }
     Listing listing {{}, DavListing::entries(response.body, folder)};
+    if (!keep) return listing;
     std::lock_guard guard(lock);
     if (listings.size() >= kKeptListings) listings.clear();
     listings[folder] = listing.entries;
@@ -398,7 +403,9 @@ Outcome createFile(const std::string& path)
 Outcome remove(const std::string& path, const Cancelled& cancelled)
 {
     if (isRoot(path)) return {false, "The whole server folder can't be deleted from here."};
-    return simple("DELETE", path, cancelled);
+    const Outcome outcome = simple("DELETE", path, cancelled);
+    if (outcome.ok) FolderIcons::forget(path);
+    return outcome;
 }
 
 Outcome move(const std::string& from, const std::string& to, bool replace, const Cancelled& cancelled)
@@ -430,6 +437,21 @@ Outcome download(const std::string& path, const std::string& file, const Progres
     if (outcome.ok && measured) setModified(file, entry.modified);
     if (!outcome.ok) unlink(file.c_str());
     return outcome;
+}
+
+Outcome readPart(const std::string& path, std::uint64_t offset, std::uint64_t length, std::string& data, const Cancelled& cancelled)
+{
+    Connection connection;
+    if (!find(path, connection)) return notConnected();
+    HttpRequest request = requestFor(connection, "GET", path);
+    request.headers = {{"Range", "bytes=" + std::to_string(offset) + "-" + std::to_string(offset + length - 1)}, {"Accept-Encoding", "identity"}};
+    request.bodyLimit = static_cast<std::size_t>(length);
+    request.cancelled = cancelled;
+    HttpResponse response = send(request);
+    if (const Outcome outcome = outcomeOf(response, PathBar::baseName(path)); !outcome.ok) return outcome;
+    if (response.status != 206 || response.body.size() != length) return {false, "The server can't send a part of \"" + PathBar::baseName(path) + "\"."};
+    data = std::move(response.body);
+    return {};
 }
 
 Outcome upload(const std::string& file, const std::string& path, bool replace, const Progress& progress, const Cancelled& cancelled)

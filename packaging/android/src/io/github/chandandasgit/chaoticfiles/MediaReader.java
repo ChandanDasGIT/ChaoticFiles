@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
+import android.media.MediaDataSource;
 import android.media.MediaMetadataRetriever;
 import android.os.ParcelFileDescriptor;
 import java.io.File;
@@ -65,13 +66,39 @@ final class MediaReader {
         final MediaMetadataRetriever video = new MediaMetadataRetriever();
         try {
             video.setDataSource(path);
-            final Bitmap frame = video.getScaledFrameAtTime(3000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size, size);
-            return frame == null || frame.getConfig() == Bitmap.Config.ARGB_8888 ? frame : frame.copy(Bitmap.Config.ARGB_8888, false);
+            return frame(video, size);
         } catch (RuntimeException broken) {
             return null;
         } finally {
             try { video.release(); } catch (IOException ignored) { }
         }
+    }
+
+    static native int readPart(long file, long position, byte[] buffer, int offset, int size);
+
+    /** From a file the app reads itself, a part at a time. */
+    static Bitmap remoteVideoFrame(long file, long length, int size) {
+        final MediaMetadataRetriever video = new MediaMetadataRetriever();
+        try {
+            video.setDataSource(new MediaDataSource() {
+                private boolean closed;
+                @Override public synchronized int readAt(long position, byte[] buffer, int offset, int count) {
+                    return closed ? -1 : count == 0 ? 0 : readPart(file, position, buffer, offset, count);
+                }
+                @Override public long getSize() { return length; }
+                @Override public synchronized void close() { closed = true; }
+            });
+            return frame(video, size);
+        } catch (RuntimeException broken) {
+            return null;
+        } finally {
+            try { video.release(); } catch (IOException ignored) { }
+        }
+    }
+
+    private static Bitmap frame(MediaMetadataRetriever video, int size) {
+        final Bitmap frame = video.getScaledFrameAtTime(3000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size, size);
+        return frame == null || frame.getConfig() == Bitmap.Config.ARGB_8888 ? frame : frame.copy(Bitmap.Config.ARGB_8888, false);
     }
 
     static byte[] cover(String path) {

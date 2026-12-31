@@ -44,7 +44,8 @@ DialogFrame {
         function forceActiveFocus() { input.forceActiveFocus() }
 
         width: parent.width
-        height: Theme.addressHeight
+        height: Theme.dialogFieldHeight
+        z: input.activeFocus ? 1 : 0           // over the next one, for the part of handleArea that is there
         radius: Theme.controlRadius
         color: Theme.dialogFieldBg
         border.color: input.activeFocus ? Theme.accent : Theme.menuBorder
@@ -70,10 +71,47 @@ DialogFrame {
             anchors.left: parent.left
             anchors.leftMargin: 10
             anchors.verticalCenter: parent.verticalCenter
-            visible: input.text === ""
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            visible: input.text === "" && input.preeditText === ""
+            elide: Text.ElideRight
             text: field.hint
             font.pixelSize: Theme.fontSize
             color: Theme.textDim
+        }
+        // A finger that misses the cursor's handle, which hangs below the box, moves the cursor all the same.
+        // A tap there is meant for the next box.
+        MouseArea {
+            id: handleArea
+            property real grab: 0
+            property real pressedAt: 0
+            property bool moving: false
+            property int fixed: -1                  // the other end of what is selected
+
+            visible: Theme.phone && input.activeFocus && input.text !== ""
+            anchors.top: parent.bottom
+            width: parent.width
+            height: Theme.phoneHandleReach
+            preventStealing: true
+            onPressed: (mouse) => {
+                const x = mapToItem(input, mouse.x, 0).x
+                const start = input.positionToRectangle(input.selectionStart).x
+                const end = input.positionToRectangle(input.selectionEnd).x
+                const nearStart = Math.abs(x - start) < Math.abs(x - end)
+                fixed = input.selectedText === "" ? -1 : nearStart ? input.selectionEnd : input.selectionStart
+                grab = x - (nearStart ? start : end)
+                pressedAt = x
+                moving = false
+            }
+            onPositionChanged: (mouse) => {
+                const x = mapToItem(input, mouse.x, 0).x
+                if (!moving && Math.abs(x - pressedAt) < Application.styleHints.startDragDistance) return
+                moving = true
+                const place = input.positionAt(x - grab, input.height / 2)
+                if (fixed < 0) input.cursorPosition = place
+                else if (place !== fixed) input.select(fixed, place)
+            }
+            onReleased: if (!moving && field.next) field.next.forceActiveFocus()
         }
     }
 
@@ -94,9 +132,13 @@ DialogFrame {
             font.weight: Font.DemiBold
             color: Theme.text
         }
-        Field { id: address; hint: PlacesController.exampleAddress; next: user.input }
-        Field { id: user; hint: "User name (optional)"; next: password.input }
-        Field { id: password; hint: "Password (optional)"; echoMode: TextInput.Password; next: remember }
+        Column {
+            width: parent.width
+            spacing: Theme.dialogFieldGap
+            Field { id: address; hint: PlacesController.exampleAddress; next: user.input }
+            Field { id: user; hint: "User name (optional)"; next: password.input }
+            Field { id: password; hint: "Password (optional)"; echoMode: TextInput.Password; next: remember }
+        }
         CheckRow {
             id: remember
             text: "Remember this server"

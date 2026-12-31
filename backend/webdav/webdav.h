@@ -42,7 +42,8 @@ std::string onlyServer();                              // its folder, or empty i
 bool canUpload(const std::vector<std::string>& paths);  // they are on this device, and there is a server to send them to
 std::string address(const std::string& path);           // https://host/folder/file
 
-Listing list(const std::string& folder, const Cancelled& cancelled = {});
+// `keep` is for a folder that is shown: known() and the previews go by it.
+Listing list(const std::string& folder, const Cancelled& cancelled = {}, bool keep = true);
 bool known(const std::string& path, Entry& entry);      // as in the last listing of its folder, without asking the server
 Outcome exists(const std::string& path, bool& found);
 
@@ -53,6 +54,8 @@ Outcome remove(const std::string& path, const Cancelled& cancelled = {});   // w
 Outcome move(const std::string& from, const std::string& to, bool replace = false, const Cancelled& cancelled = {});
 Outcome copy(const std::string& from, const std::string& to, bool replace = false, const Cancelled& cancelled = {});
 Outcome download(const std::string& path, const std::string& file, const Progress& progress, const Cancelled& cancelled);
+// These bytes only. Fails if the server can only send whole files.
+Outcome readPart(const std::string& path, std::uint64_t offset, std::uint64_t length, std::string& data, const Cancelled& cancelled);
 Outcome upload(const std::string& file, const std::string& path, bool replace, const Progress& progress, const Cancelled& cancelled);
 
 // A file on the disk with this content: the file itself, or a copy of the one on the server. `progress` is only

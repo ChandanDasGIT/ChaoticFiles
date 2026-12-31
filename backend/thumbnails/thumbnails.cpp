@@ -55,7 +55,7 @@ std::optional<std::int64_t> changedAt(const std::string& path, const std::string
 {
     if (WebDav::isRemote(path)) {
         Entry entry;
-        if (kind != "image" || !WebDav::known(path, entry) || entry.modified <= 0) return std::nullopt;
+        if (kind == "audio" || !WebDav::known(path, entry) || entry.modified <= 0) return std::nullopt;
         return entry.modified;
     }
     struct stat info {};
@@ -63,8 +63,9 @@ std::optional<std::int64_t> changedAt(const std::string& path, const std::string
     return info.st_mtime;
 }
 
-std::string source(const std::string& path, const std::function<bool()>& cancelled)
+std::string source(const std::string& path, const std::string& kind, const std::function<bool()>& cancelled)
 {
+    if (kind == "video") return path;
     std::string file;
     return WebDav::localCopy(path, file, {}, cancelled).ok ? file : std::string();
 }

@@ -1,6 +1,7 @@
 import QtQuick
 
-// The search field with the buttons in it, or how many items are selected, and below it the folder's name.
+// The search field with the buttons in it, or how many items are selected, the tabs if there are several, and the
+// folder's name.
 Item {
     id: root
 
@@ -10,8 +11,9 @@ Item {
     signal searchClicked()
     signal menuRequested(real sceneX, real sceneY)
     signal selectionEnded()
+    signal tabLeaving()
 
-    height: Theme.phoneTopHeight
+    height: Theme.phoneTopHeight + (tabs.visible ? tabs.height + Theme.toolbarMargin : 0)
 
     Rectangle {
         id: field
@@ -52,11 +54,24 @@ Item {
             }
         }
     }
+    PhoneTabs {
+        id: tabs
+        x: Theme.phonePadding
+        width: parent.width - 2 * Theme.phonePadding
+        anchors.top: field.bottom
+        anchors.topMargin: Theme.toolbarMargin
+        visible: count > 1
+        onLeaving: root.tabLeaving()
+    }
+    Item {
+        id: below
+        anchors.top: tabs.visible ? tabs.bottom : field.bottom
+    }
     Column {
         anchors.left: parent.left
         anchors.leftMargin: Theme.phonePadding + 4
-        anchors.right: up.left
-        anchors.top: field.bottom
+        anchors.right: view.left
+        anchors.top: below.bottom
         anchors.topMargin: Theme.toolbarMargin
         Text {
             width: parent.width
@@ -75,10 +90,19 @@ Item {
         }
     }
     PhoneButton {
+        id: view
+        anchors.right: up.visible ? up.left : parent.right
+        anchors.rightMargin: up.visible ? 0 : Theme.phonePadding
+        anchors.top: below.bottom
+        anchors.topMargin: Theme.toolbarMargin
+        icon: root.session.viewMode === 0 ? Icons.grid : Icons.list
+        onClicked: root.session.toggleViewMode()
+    }
+    PhoneButton {
         id: up
         anchors.right: parent.right
         anchors.rightMargin: Theme.phonePadding
-        anchors.top: field.bottom
+        anchors.top: below.bottom
         anchors.topMargin: Theme.toolbarMargin
         visible: root.session.canGoUp
         icon: Icons.up

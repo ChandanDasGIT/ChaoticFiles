@@ -91,7 +91,7 @@ FocusScope {
     }
 
     function startDrag(item) {
-        DragState.hasFolders = PlacesController.hasFolder(session.selectedItems())
+        DragState.hasFolders = session.hasSelectedFolder()
         const icon = item.isBroken ? Icons.warning : Icons.forItem(item.category, item.iconKey)
         const color = item.isBroken ? Theme.danger : Theme.itemColor(item.category, item.colorKey)
         dragPreview.capture(icon, color, item.name, session.selectedCount, (image) => {

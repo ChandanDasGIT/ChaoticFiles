@@ -13,10 +13,11 @@ bool ensureCacheFolder();
 bool canMakeAlbumArt();                              // ffmpeg is installed
 
 // When the file was changed, to tell whether its thumbnail is still right. Nothing if it cannot have one: on a WebDAV
-// server only pictures can.
+// server a song can't.
 std::optional<std::int64_t> changedAt(const std::string& path, const std::string& kind);
 // The file to make it from: the file itself, or a downloaded copy of the one on a server. Empty if that fails.
-std::string source(const std::string& path, const std::function<bool()>& cancelled);
+// A video stays where it is: only the parts of it that are needed are read, with RemoteFile.
+std::string source(const std::string& path, const std::string& kind, const std::function<bool()>& cancelled);
 
 // Makes a thumbnail with another program, for files Qt can't read: video with ffmpegthumbnailer, PDF with pdftoppm,
 // and for audio the picture inside the file with ffmpeg, or else a cover image in its folder. AlbumArt is the quick

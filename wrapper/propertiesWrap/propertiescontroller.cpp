@@ -20,6 +20,8 @@ namespace {
 
 QString qs(const std::string& text) { return QString::fromStdString(text); }
 
+bool canChange(const struct stat& info) { return S_ISREG(info.st_mode) && (info.st_uid == getuid() || getuid() == 0); }
+
 } // namespace
 
 PropertiesController::PropertiesController(QObject* parent)
@@ -87,7 +89,6 @@ void PropertiesController::show(const QStringList& paths)
     m_hashProgress = 0;
     m_canSetExecutable = false;
     m_executable = false;
-    if (paths.size() == 1) readMode();
     emit openChanged();
     emit sectionsChanged();
     emit hashesChanged();
@@ -127,9 +128,11 @@ void PropertiesController::collect(const std::string& path)
         const bool regular = found && S_ISREG(info.st_mode);
         const bool folder = found && S_ISDIR(info.st_mode);
 
-        toUi(handle, generation, [this, sections, regular] {
+        toUi(handle, generation, [this, sections, regular, change = found && canChange(info), on = found && Permissions::isExecutable(info.st_mode)] {
             m_sections = sections;
             m_canHash = regular;
+            m_canSetExecutable = change;
+            m_executable = on;
             emit sectionsChanged();
         });
 
@@ -152,23 +155,26 @@ void PropertiesController::collect(const std::string& path)
     });
 }
 
-void PropertiesController::readMode()
-{
-    struct stat info {};
-    const bool found = lstat(m_path.toLocal8Bit().constData(), &info) == 0;
-    m_canSetExecutable = found && S_ISREG(info.st_mode) && (info.st_uid == getuid() || getuid() == 0);
-    m_executable = found && Permissions::isExecutable(info.st_mode);
-}
-
 void PropertiesController::setExecutable(bool on)
 {
     if (!m_canSetExecutable) return;
-    const std::string path = m_path.toStdString();
-    if (!Permissions::setExecutable(path, on)) m_status = QStringLiteral("The permissions could not be changed.");
-    readMode();
+    const quint64 generation = m_generation;
+    m_modeJob.start([this, path = m_path.toStdString(), on, generation](const BackgroundJob::Handle& handle) {
+        const bool changed = Permissions::setExecutable(path, on);
+        struct stat info {};
+        const bool found = lstat(path.c_str(), &info) == 0;
+        toUi(handle, generation, [this, changed, change = found && canChange(info), now = found && Permissions::isExecutable(info.st_mode),
+                                  fresh = Properties::collect(path)] {
+            if (!changed) m_status = QStringLiteral("The permissions could not be changed.");
+            m_canSetExecutable = change;
+            m_executable = now;
+            showFresh(fresh);
+        });
+    });
+}
 
-    // the rows that show the mode are read again; the rest of the window stays as it is
-    const std::vector<PropertySection> fresh = Properties::collect(path);
+void PropertiesController::showFresh(const std::vector<PropertySection>& fresh)
+{
     for (const PropertySection& section : fresh) {
         if (section.title == "Permissions") {
             for (PropertySection& existing : m_sections)
@@ -191,6 +197,7 @@ void PropertiesController::close()
     ++m_generation;
     m_job.cancel();
     m_hashJob.cancel();
+    m_modeJob.cancel();
     m_hashing = false;
     if (!m_open) return;
     m_open = false;
