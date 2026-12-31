@@ -10,15 +10,15 @@ QtObject {
     readonly property bool phone: Qt.platform.os === "android"      // fingers need larger targets
 
     // ---- surfaces ----
-    readonly property color windowBg:     isDark ? "#191919" : "#ffffff"   // the file list
+    readonly property color windowBg:     phone ? (isDark ? "#121417" : "#f8f9fc") : isDark ? "#191919" : "#ffffff"   // the file list
     readonly property color tabBarBg:     isDark ? "#0f0f0f" : "#e4e7ec"   // the strip behind the tabs
-    readonly property color toolbarBg:    isDark ? "#262626" : "#f6f7f9"   // the toolbar and the current tab, which flow into each other
-    readonly property color sidebarBg:    isDark ? "#202020" : "#f3f4f6"
+    readonly property color toolbarBg:    phone ? (isDark ? "#121417" : "#f8f9fc") : isDark ? "#262626" : "#f6f7f9"   // the toolbar and the current tab, which flow into each other
+    readonly property color sidebarBg:    phone ? (isDark ? "#1a1d21" : "#f0f3f9") : isDark ? "#202020" : "#f3f4f6"
     readonly property color statusBarBg:  isDark ? "#202020" : "#f3f4f6"
-    readonly property color fieldBg:      isDark ? "#1c1c1c" : "#ffffff"   // the address bar
-    readonly property color menuBg:       isDark ? "#2c2c2c" : "#ffffff"
-    readonly property color menuBorder:   isDark ? "#3f3f3f" : "#d4d7dc"
-    readonly property color divider:      isDark ? "#333333" : "#e1e3e7"
+    readonly property color fieldBg:      phone ? (isDark ? "#1e2126" : "#e9edf5") : isDark ? "#1c1c1c" : "#ffffff"   // the address bar
+    readonly property color menuBg:       phone ? (isDark ? "#262b31" : "#ffffff") : isDark ? "#2c2c2c" : "#ffffff"
+    readonly property color menuBorder:   phone ? (isDark ? "#30363d" : "#dfe4ec") : isDark ? "#3f3f3f" : "#d4d7dc"
+    readonly property color divider:      phone ? (isDark ? "#30363d" : "#dfe4ec") : isDark ? "#333333" : "#e1e3e7"
 
     // ---- text ----
     readonly property color text:         isDark ? "#ededed" : "#1c1c1e"
@@ -27,19 +27,20 @@ QtObject {
     readonly property color textDisabled: isDark ? "#555555" : "#bcbec3"
 
     // ---- states ----
-    readonly property color accent:       isDark ? "#60cdff" : "#005fb8"
+    readonly property color accent:       phone ? (isDark ? "#9ecaff" : "#1f5fa8") : isDark ? "#60cdff" : "#005fb8"
     readonly property color hoverBg:      isDark ? "#14ffffff" : "#0d000000"
     readonly property color pressedBg:    isDark ? "#0dffffff" : "#16000000"
-    readonly property color selectionBg:  isDark ? "#3a4a57" : "#cfe4f7"
+    readonly property color selectionBg:  phone ? (isDark ? "#24364a" : "#d9e7fb") : isDark ? "#3a4a57" : "#cfe4f7"
     readonly property color selectionHoverBg: isDark ? "#445665" : "#bfdaf3"
     readonly property color danger:       isDark ? "#ff6b6b" : "#c42b1c"
     readonly property color updateDot:    isDark ? "#7fd18b" : "#23893a"   // a new version is out
-    readonly property color accentFill:   isDark ? "#0067c0" : "#005fb8"   // a main button
+    readonly property color accentFill:   phone ? (isDark ? "#1d4a77" : "#cfe3fb") : isDark ? "#0067c0" : "#005fb8"   // a main button
     readonly property color dangerFill:   "#c42b1c"
-    readonly property color textOnAccent:     "#ffffff"                         // text on those buttons
+    readonly property color textOnAccent: phone ? (isDark ? "#d3e6ff" : "#0d3a66") : "#ffffff"      // text on those buttons
+    readonly property color textOnDanger: "#ffffff"
     readonly property color scrim:        isDark ? "#99000000" : "#55000000"
-    readonly property color dialogBg:     isDark ? "#2b2b2b" : "#f9f9fa"
-    readonly property color dialogFieldBg: isDark ? "#333333" : "#ffffff"
+    readonly property color dialogBg:     phone ? (isDark ? "#1e2126" : "#f3f6fb") : isDark ? "#2b2b2b" : "#f9f9fa"
+    readonly property color dialogFieldBg: phone ? (isDark ? "#2c3138" : "#e3e9f2") : isDark ? "#333333" : "#ffffff"
     readonly property color closeHoverBg: "#c42b1c"
     readonly property color closeHoverText: "#ffffff"
     readonly property color bandFill:     isDark ? "#3360cdff" : "#33005fb8"   // rubber band selection
@@ -124,7 +125,8 @@ QtObject {
     readonly property int toolbarHeight:   44
     readonly property int toolbarMargin:   8
     readonly property int toolbarButtonSize: phone ? 44 : 32
-    readonly property int controlRadius:   6
+    readonly property int controlRadius:   phone ? 14 : 6
+    readonly property int buttonRadius:    phone ? 22 : controlRadius
     readonly property int addressHeight:   phone ? 44 : 32
     readonly property int segmentPadding:  7
     readonly property int segmentArrowWidth: 18
@@ -184,6 +186,7 @@ QtObject {
     readonly property int quickLookTrackHeight: 4
     readonly property int quickLookKnobSize: 12
     readonly property int quickLookIdleMs: 3000     // how long the mouse rests before the controls of a video hide
+    readonly property int zoomRestMs:       150     // how long a zoomed PDF rests before it is drawn sharp
     readonly property int quickLookIconSize: 48     // the picture icon shown while a big image loads
 
     // ---- the blue line while something loads, and the slide from file to file ----
@@ -196,6 +199,18 @@ QtObject {
     // ---- the phone's screens ----
     readonly property int phoneBarHeight:   56
     readonly property int phoneRowHeight:   64
+    readonly property int phoneRowMargin:   8       // the selection's distance from the edges
+    readonly property int phoneRowRadius:   18
+    readonly property int phoneTileSize:    44      // the coloured square behind an icon
+    readonly property int phoneTileRadius:  14
+    readonly property real phoneTileTint:   isDark ? 0.16 : 0.2
+    readonly property int phoneHeadingSize: 24
+    readonly property int phoneTopHeight:   124     // the search field and the folder's name
+    readonly property int phonePlaceHeight: 52
+    readonly property int phoneSwitchWidth: 48
+    readonly property int phoneSwitchHeight: 28
+    readonly property color phoneSwitchOff: isDark ? "#3a3f46" : "#c4cad3"
+    readonly property color phoneSwitchKnob: isDark ? "#0b2a4a" : "#ffffff"
     readonly property int phonePadding:     16
     readonly property int phoneButtonHeight: 48
     readonly property int phoneRoundButtonSize: 56
@@ -203,11 +218,10 @@ QtObject {
     readonly property int phoneFontSize:    16
     readonly property int phoneSmallFontSize: 13
     readonly property int phoneIconSize:    18
-    readonly property int phoneFileIconSize: 24
+    readonly property int phoneFileIconSize: 21
     readonly property int phoneIconWidth:   40
-    readonly property int phonePictureSize: 40
     readonly property int phoneMenuWidth:   270
-    readonly property int phoneSidebarWidth: 300
+    readonly property int phoneSidebarWidth: 308
     readonly property real phoneEndDrag:    0.25    // how much of the finger's way a file goes when there is none after it
     readonly property int phoneSwipe:       60      // how far a finger goes sideways to change files
 
@@ -225,11 +239,11 @@ QtObject {
     readonly property int loadingDelayMs:   250
 
     // ---- menus ----
-    readonly property int menuPadding:      4
+    readonly property int menuPadding:      phone ? 6 : 4
     readonly property int menuRowHeight:    30
     readonly property int menuMinWidth:     210
     readonly property int menuRowPadding:   10
-    readonly property int menuRadius:       8
+    readonly property int menuRadius:       phone ? 18 : 8
     readonly property int menuShortcutSpace: 70     // room for a shortcut or check mark on the right
 
     // ---- search ----
@@ -239,7 +253,7 @@ QtObject {
     // ---- dialogs ----
     readonly property int dialogPadding:    18
     readonly property int dialogMargin:     phone ? 16 : 24
-    readonly property int dialogRadius:     10
+    readonly property int dialogRadius:     phone ? 24 : 10
     readonly property int dialogTitleSize:  16
     readonly property int dialogWidth:      420
     readonly property int dialogButtonHeight: phone ? 44 : 32
@@ -254,6 +268,7 @@ QtObject {
     readonly property int appSearchHeight:  32
     readonly property int defaultAppBoxWidth: 250
     readonly property int checkBoxSize:     phone ? 22 : 16
+    readonly property int checkBoxRadius:   phone ? 7 : 3
     readonly property int operationsWidth:  340
     readonly property int operationHeight:  phone ? 76 : 68
     readonly property real cutOpacity:      0.5

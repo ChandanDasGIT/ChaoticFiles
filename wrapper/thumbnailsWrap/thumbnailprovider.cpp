@@ -24,13 +24,15 @@ namespace {
 constexpr int kCacheSize = 256;           // the "large" size of the shared cache
 constexpr int kMaxThreads = 4;
 constexpr qint64 kMaxImageBytes = 200 * 1024 * 1024;
+constexpr auto kTile = "tile-";           // before the kind: cut to a square with round corners
+constexpr qreal kTileCorner = 0.32;
 constexpr qreal kArtCorner = 0.1;         // album art's round corners, as a part of its shorter side
 
-QImage withRoundCorners(const QImage& image)
+QImage withRoundCorners(const QImage& image, qreal corner = kArtCorner)
 {
     QImage rounded(image.size(), QImage::Format_ARGB32_Premultiplied);
     rounded.fill(Qt::transparent);
-    const qreal radius = qMin(image.width(), image.height()) * kArtCorner;
+    const qreal radius = qMin(image.width(), image.height()) * corner;
     QPainter painter(&rounded);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
@@ -112,6 +114,8 @@ public:
         , m_requested(requestedSize)
     {
         setAutoDelete(false);
+        m_tile = m_kind.startsWith(QLatin1String(kTile));
+        if (m_tile) m_kind.remove(0, static_cast<int>(qstrlen(kTile)));
     }
 
     QQuickTextureFactory* textureFactory() const override { return QQuickTextureFactory::textureFactoryForImage(m_image); }
@@ -120,6 +124,11 @@ public:
     void run() override
     {
         if (!m_cancelled) m_image = load();
+        if (m_tile) {
+            if (!m_image.isNull()) m_image = tile(m_image);
+            emit finished();
+            return;
+        }
         if (m_requested.isValid() && !m_image.isNull())
             m_image = m_image.scaled(m_requested, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         if (m_kind == QLatin1String("audio") && !m_image.isNull()) m_image = withRoundCorners(m_image);
@@ -127,6 +136,13 @@ public:
     }
 
 private:
+    QImage tile(const QImage& image) const
+    {
+        const int side = m_requested.isValid() ? m_requested.width() : kCacheSize;
+        const QImage filled = image.scaled(side, side, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        return withRoundCorners(filled.copy((filled.width() - side) / 2, (filled.height() - side) / 2, side, side), kTileCorner);
+    }
+
     QImage load()
     {
         const std::string path = m_path.toStdString();
@@ -169,6 +185,7 @@ private:
     QString m_kind;
     QString m_path;
     QSize m_requested;
+    bool m_tile = false;
     QImage m_image;
     std::atomic<bool> m_cancelled {false};
 };

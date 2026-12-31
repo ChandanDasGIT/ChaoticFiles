@@ -12,19 +12,27 @@ Rectangle {
     signal held(real sceneX, real sceneY)
 
     width: parent ? parent.width : 0
-    height: Theme.phoneButtonHeight
-    color: active ? Theme.selectionBg : area.pressed ? Theme.pressedBg : "transparent"
+    height: Theme.phonePlaceHeight
+    color: "transparent"
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.leftMargin: Theme.phoneRowMargin
+        anchors.rightMargin: Theme.phoneRowMargin
+        radius: height / 2
+        color: root.active ? Theme.selectionBg : area.pressed ? Theme.pressedBg : "transparent"
+    }
 
     Text {
         id: glyph
         anchors.left: parent.left
-        anchors.leftMargin: Theme.phonePadding
+        anchors.leftMargin: Theme.phonePadding + Theme.phoneRowMargin
         anchors.verticalCenter: parent.verticalCenter
         width: Theme.phoneIconWidth
         text: root.icon
         font.family: Icons.fontFamily
         font.pixelSize: Theme.phoneIconSize
-        color: Theme.textMuted
+        color: root.active ? Theme.accent : Theme.textMuted
     }
     Text {
         anchors.left: glyph.right

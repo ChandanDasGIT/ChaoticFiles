@@ -10,14 +10,15 @@ Rectangle {
         font.pixelSize: Theme.phoneSmallFontSize
         color: Theme.accent
     }
-    component Toggle: Item {
-        property alias text: row.text
-        property alias checked: row.checked
+    component Card: Rectangle {
+        default property alias rows: rows.data
         width: parent.width
-        height: Theme.phoneButtonHeight
-        CheckRow {
-            id: row
-            anchors.verticalCenter: parent.verticalCenter
+        height: rows.height
+        radius: Theme.phoneRowRadius
+        color: Theme.fieldBg
+        Column {
+            id: rows
+            width: parent.width
         }
     }
 
@@ -27,17 +28,18 @@ Rectangle {
     PhoneButton {
         id: back
         icon: Icons.back
-        anchors.verticalCenter: heading.verticalCenter
+        x: 4
+        y: 4
         onClicked: root.closed()
     }
     Text {
         id: heading
-        anchors.left: back.right
+        anchors.top: back.bottom
+        x: Theme.phonePadding + 4
         height: Theme.phoneBarHeight
         verticalAlignment: Text.AlignVCenter
         text: "Settings"
-        font.pixelSize: Theme.phoneTitleSize
-        font.weight: Font.DemiBold
+        font.pixelSize: Theme.phoneHeadingSize
         color: Theme.text
     }
     Flickable {
@@ -54,40 +56,65 @@ Rectangle {
             spacing: Theme.toolbarMargin
 
             Title { text: "Theme" }
-            Row {
-                spacing: Theme.toolbarMargin
-                Repeater {
-                    model: ["System", "Dark", "Light"]
-                    delegate: DialogButton {
-                        required property int index
-                        required property string modelData
-                        text: modelData
-                        primary: SettingsController.themeMode === index
-                        onClicked: SettingsController.themeMode = index
+            Rectangle {
+                width: parent.width
+                height: Theme.phoneButtonHeight
+                radius: height / 2
+                color: Theme.fieldBg
+                Row {
+                    id: themes
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    Repeater {
+                        model: ["System", "Dark", "Light"]
+                        delegate: Rectangle {
+                            id: choice
+                            required property int index
+                            required property string modelData
+                            readonly property bool chosen: SettingsController.themeMode === index
+                            width: themes.width / 3
+                            height: themes.height
+                            radius: height / 2
+                            color: chosen ? Theme.accentFill : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: choice.modelData
+                                font.pixelSize: Theme.fontSize
+                                color: choice.chosen ? Theme.textOnAccent : Theme.text
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: SettingsController.themeMode = choice.index
+                            }
+                        }
                     }
                 }
             }
             Title { text: "Files" }
-            Toggle {
-                text: "Show hidden files"
-                checked: SettingsController.showHidden
-                onCheckedChanged: SettingsController.showHidden = checked
-            }
-            Toggle {
-                text: "Show pictures of images, videos and PDFs"
-                checked: SettingsController.showThumbnails
-                onCheckedChanged: SettingsController.showThumbnails = checked
-            }
-            Toggle {
-                text: "Show album art"
-                checked: SettingsController.showAlbumArt
-                onCheckedChanged: SettingsController.showAlbumArt = checked
+            Card {
+                PhoneSwitchRow {
+                    text: "Show hidden files"
+                    checked: SettingsController.showHidden
+                    onToggled: (checked) => SettingsController.showHidden = checked
+                }
+                PhoneSwitchRow {
+                    text: "Show pictures of images, videos and PDFs"
+                    checked: SettingsController.showThumbnails
+                    onToggled: (checked) => SettingsController.showThumbnails = checked
+                }
+                PhoneSwitchRow {
+                    text: "Show album art"
+                    checked: SettingsController.showAlbumArt
+                    onToggled: (checked) => SettingsController.showAlbumArt = checked
+                }
             }
             Title { text: "Version " + UpdateController.version }
-            Toggle {
-                text: "Check for updates"
-                checked: UpdateController.autoCheck
-                onCheckedChanged: UpdateController.autoCheck = checked
+            Card {
+                PhoneSwitchRow {
+                    text: "Check for updates"
+                    checked: UpdateController.autoCheck
+                    onToggled: (checked) => UpdateController.autoCheck = checked
+                }
             }
             Text {
                 width: parent.width

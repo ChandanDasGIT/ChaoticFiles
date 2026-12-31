@@ -7,7 +7,7 @@ Rectangle {
 
     width: Theme.phoneRoundButtonSize
     height: Theme.phoneRoundButtonSize
-    radius: width / 2
+    radius: Theme.phoneRowRadius
     color: area.pressed ? Qt.darker(Theme.accentFill, 1.2) : Theme.accentFill
 
     Text {

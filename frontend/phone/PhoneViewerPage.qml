@@ -13,8 +13,8 @@ Item {
     readonly property bool playable: kind === "video" || kind === "audio"
     readonly property bool dragging: media.item?.dragging ?? false
     readonly property var details: kind === "image" && fetcher.file !== "" ? PreviewController.imageDetails(fetcher.file) : ({})
-    readonly property bool animated: details.animated ?? false
-    readonly property var picture: animated ? moving : still
+    readonly property var zoom: kind === "image" ? picture.zoom : kind === "pdf" ? pdf.zoom : null
+    onActiveChanged: if (!active) zoom?.reset()
 
     readonly property real progress: fetcher.file === "" ? fetcher.progress : -1
     readonly property bool loading: (kind === "image" && picture.status === Image.Loading) || pdf.loading
@@ -25,25 +25,11 @@ Item {
         ahead: !root.active
     }
 
-    Image {
-        id: still
+    PictureLook {
+        id: picture
         anchors.fill: parent
-        visible: root.kind === "image" && !root.animated
-        asynchronous: true
-        cache: false
-        autoTransform: true
-        fillMode: (root.details.width ?? 0) > 0 && root.details.width <= width && root.details.height <= height ? Image.Pad : Image.PreserveAspectFit
-        sourceSize.width: root.width * Screen.devicePixelRatio
-        sourceSize.height: root.height * Screen.devicePixelRatio
-        source: root.kind === "image" && !root.animated ? root.details.url ?? "" : ""
-    }
-    AnimatedImage {
-        id: moving
-        anchors.fill: parent
-        visible: root.animated
-        cache: false
-        fillMode: Image.PreserveAspectFit
-        source: root.animated ? root.details.url : ""
+        visible: root.kind === "image"
+        details: root.details
     }
     Text {
         anchors.centerIn: parent
@@ -53,7 +39,7 @@ Item {
         visible: text !== ""
         text: fetcher.problem !== "" ? fetcher.problem
             : fetcher.progress >= 0 && fetcher.file === "" ? "Downloading… " + Math.floor(fetcher.progress * 100) + "%"
-            : root.kind === "image" && root.picture.status === Image.Error ? "This image cannot be shown." : ""
+            : root.kind === "image" && picture.status === Image.Error ? "This image cannot be shown." : ""
         font.pixelSize: Theme.phoneFontSize
         color: Theme.quickLookMuted
     }

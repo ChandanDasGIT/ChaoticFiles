@@ -17,7 +17,7 @@ Drawer {
     }
 
     component Header: Text {
-        leftPadding: Theme.phonePadding
+        leftPadding: Theme.phonePadding + Theme.phoneRowMargin
         height: Theme.phoneButtonHeight
         verticalAlignment: Text.AlignVCenter
         font.pixelSize: Theme.phoneSmallFontSize
@@ -37,7 +37,11 @@ Drawer {
     height: parent ? parent.height : 0
     edge: Qt.LeftEdge
     focus: true                         // so Back closes it
-    background: Rectangle { color: Theme.sidebarBg }
+    background: Rectangle {
+        color: Theme.sidebarBg
+        topRightRadius: Theme.dialogRadius
+        bottomRightRadius: Theme.dialogRadius
+    }
     Overlay.modal: Rectangle { color: Theme.scrim }
 
     contentItem: Flickable {

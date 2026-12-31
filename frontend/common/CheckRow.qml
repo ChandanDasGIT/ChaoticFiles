@@ -13,7 +13,7 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         width: Theme.checkBoxSize
         height: Theme.checkBoxSize
-        radius: 3
+        radius: Theme.checkBoxRadius
         color: root.checked ? Theme.accentFill : "transparent"
         border.color: root.activeFocus ? Theme.accent : Theme.menuBorder
 

@@ -47,6 +47,14 @@ QImage pdfPage(const QString& path, int page, const QSize& size)
                                                       text(name), jint(page), jint(size.width()), jint(size.height())));
 }
 
+QImage pdfPart(const QString& path, int page, const QSize& size, const QRect& part)
+{
+    const QJniObject name = QJniObject::fromString(path);
+    return toImage(QJniObject::callStaticObjectMethod(kReader, "pdfPart", "(Ljava/lang/String;IIIIIII)Landroid/graphics/Bitmap;", text(name), jint(page),
+                                                      jint(size.width()), jint(size.height()), jint(part.x()), jint(part.y()),
+                                                      jint(part.width()), jint(part.height())));
+}
+
 QImage videoFrame(const QString& path, int size)
 {
     const QJniObject name = QJniObject::fromString(path);

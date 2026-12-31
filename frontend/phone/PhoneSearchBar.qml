@@ -13,8 +13,17 @@ Rectangle {
 
     function start() {
         open = true
+        type()
+    }
+
+    function type() {
+        input.readOnly = false
         input.forceActiveFocus()
         Qt.inputMethod.show()
+    }
+    function putKeyboardAway() {
+        input.readOnly = true               // or the keyboard is back as soon as the field has the focus again
+        Qt.inputMethod.hide()
     }
 
     function stop() {
@@ -66,15 +75,27 @@ Rectangle {
 
         Rectangle {
             width: parent.width
-            height: Theme.addressHeight
-            radius: Theme.controlRadius
+            height: Theme.phoneButtonHeight
+            radius: height / 2
             color: Theme.fieldBg
-            border.color: Theme.accent
+            PhoneButton {
+                id: leave
+                icon: Icons.back
+                onClicked: root.stop()
+            }
+            Text {
+                anchors.left: leave.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: input.text === "" && input.preeditText === ""
+                text: "Search files"
+                font.pixelSize: Theme.phoneFontSize
+                color: Theme.textMuted
+            }
             TextInput {
                 id: input
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
+                anchors.leftMargin: leave.width
+                anchors.rightMargin: Theme.phonePadding
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
                 inputMethodHints: Qt.ImhNoPredictiveText
@@ -82,6 +103,7 @@ Rectangle {
                 color: Theme.text
                 selectionColor: Theme.selectionBg
                 selectedTextColor: Theme.text
+                TapHandler { onTapped: if (input.readOnly) root.type() }
                 onTextChanged: if (root.open) root.walking ? delay.restart() : root.apply()
                 Keys.onReturnPressed: Qt.inputMethod.hide()
                 Keys.onEnterPressed: Qt.inputMethod.hide()

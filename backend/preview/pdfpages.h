@@ -22,5 +22,8 @@ PdfFile unreadable();
 std::vector<PdfPage> parse(const std::string& pdfinfoOutput);
 // One page as a PPM picture that fits this size in pixels, empty if it failed. The first page is 1.
 std::string picture(const std::string& path, int page, int width, int height, const std::function<bool()>& cancelled);
+// A part of one page, for when the whole page would be `width` x `height` pixels.
+std::string part(const std::string& path, int page, int width, int height, int x, int y, int partWidth, int partHeight,
+                 const std::function<bool()>& cancelled);
 
 } // namespace PdfPages

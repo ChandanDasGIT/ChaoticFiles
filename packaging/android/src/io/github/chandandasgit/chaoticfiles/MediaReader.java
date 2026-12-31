@@ -2,6 +2,7 @@ package io.github.chandandasgit.chaoticfiles;
 
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
 import android.media.MediaMetadataRetriever;
 import android.os.ParcelFileDescriptor;
@@ -40,6 +41,20 @@ final class MediaReader {
             final Bitmap picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
             picture.eraseColor(Color.WHITE);
             page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            return picture;
+        } catch (IOException | RuntimeException | OutOfMemoryError broken) {
+            return null;
+        }
+    }
+
+    static synchronized Bitmap pdfPart(String path, int number, int width, int height, int x, int y, int partWidth, int partHeight) {
+        try (PdfRenderer pdf = openPdf(path); PdfRenderer.Page page = pdf.openPage(number - 1)) {
+            final Bitmap picture = Bitmap.createBitmap(partWidth, partHeight, Bitmap.Config.ARGB_8888);
+            picture.eraseColor(Color.WHITE);
+            final Matrix place = new Matrix();
+            place.setScale((float) width / page.getWidth(), (float) height / page.getHeight());
+            place.postTranslate(-x, -y);
+            page.render(picture, null, place, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
             return picture;
         } catch (IOException | RuntimeException | OutOfMemoryError broken) {
             return null;

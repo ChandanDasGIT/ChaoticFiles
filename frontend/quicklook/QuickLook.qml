@@ -106,6 +106,10 @@ Window {
             case Qt.Key_Right: root.slideTo(1); break
             case Qt.Key_Up:    root.upOrDown(-1); break
             case Qt.Key_Down:  root.upOrDown(1); break
+            case Qt.Key_Plus:
+            case Qt.Key_Equal: root.current?.zoom?.step(1); break
+            case Qt.Key_Minus: root.current?.zoom?.step(-1); break
+            case Qt.Key_0:     root.current?.zoom?.reset(); break
             case Qt.Key_PageUp:   root.reader?.scrollPages(-1); break
             case Qt.Key_PageDown: root.reader?.scrollPages(1); break
             case Qt.Key_Home:     root.reader?.toStart(); break

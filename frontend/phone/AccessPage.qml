@@ -20,7 +20,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             width: label.implicitWidth + 4 * Theme.phonePadding
             height: Theme.phoneButtonHeight
-            radius: Theme.controlRadius
+            radius: Theme.buttonRadius
             color: Theme.accentFill
             Text {
                 id: label

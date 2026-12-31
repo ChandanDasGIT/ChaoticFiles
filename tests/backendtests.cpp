@@ -30,6 +30,7 @@
 #include "preview/pdfpages.h"
 #include "preview/previewkind.h"
 #include "preview/textpreview.h"
+#include "preview/zoom.h"
 #include "process/process.h"
 #include "albumart/albumart.h"
 #include "search/filesearch.h"
@@ -1876,6 +1877,42 @@ static void testPdfAndMediaPreview()
     CHECK(MediaControls::clockText(187999) == "3:07" && MediaControls::clockText(3787000) == "1:03:07" && MediaControls::clockText(-1) == "0:00");
 }
 
+static void testZoom()
+{
+    const auto near = [](double a, double b) { return std::abs(a - b) < 1e-6; };
+    Zoom zoom;
+    zoom.step(-1);
+    CHECK(zoom.level() == 1 && !zoom.zoomed());
+    zoom.step(1);
+    CHECK(near(zoom.level(), 1.25) && zoom.zoomed());
+    zoom.step(-1);
+    CHECK(zoom.level() == 1);
+    zoom.step(50);
+    CHECK(zoom.level() == 8);
+    zoom.by(0);
+    CHECK(zoom.level() == 8);
+    zoom.toggle();
+    CHECK(zoom.level() == 1);
+    zoom.toggle();
+    CHECK(zoom.level() == 2.5);
+
+    // what is under the pointer stays there, and nothing beyond the edges is shown
+    CHECK(near(Zoom::offset({0, 100, 100}, 50, 1, 2), 25) && near(Zoom::offset({0, 100, 100}, 0, 1, 2), 0) && near(Zoom::offset({0, 100, 100}, 100, 1, 2), 50));
+    CHECK(near(Zoom::offset({50, 100, 100}, 50, 2, 1), 0) && near(Zoom::offset({80, 100, 100}, 50, 2, 2), 50));
+    // narrower than the view: in the middle until it is wider
+    CHECK(near(Zoom::extent(40, 100, 2), 50) && near(Zoom::extent(40, 100, 4), 40));
+    CHECK(near(Zoom::offset({0, 100, 40}, 50, 1, 2), 0) && near(Zoom::offset({0, 100, 40}, 50, 1, 4), 7.5) && near(Zoom::offset({0, 100, 40}, 0, 1, 4), 0));
+    CHECK(near(Zoom::offset({300, 100, 0, true}, 50, 1, 2), 325) && near(Zoom::offset({325, 100, 0, true}, 50, 2, 1), 300));
+
+    CHECK((Zoom::part(0, 100, 25, 50, 2) == PixelSpan {50, 100}) && (Zoom::part(10, 100, 0, 50, 2) == PixelSpan {0, 80}));
+    CHECK((Zoom::part(0, 100, 90, 50, 2) == PixelSpan {180, 20}) && (Zoom::part(0, 100, 100, 50, 2) == PixelSpan {}));
+
+    CHECK((Zoom::sharpSize({4000, 3000}, {1000, 750}, false) == PixelSize {4000, 3000}) && (Zoom::sharpSize({100, 80}, {100, 80}, false) == PixelSize {}));
+    const PixelSize large = Zoom::sharpSize({12000, 9000}, {1000, 750}, false);
+    CHECK(large.width > 5600 && large.width < 5700 && large.width * large.height <= 24000000);
+    CHECK((Zoom::sharpSize({24, 24}, {200, 200}, true) == PixelSize {1600, 1600}));
+}
+
 static void testTextPreview(const fs::path& root)
 {
     const fs::path file = root / "preview.txt";
@@ -2405,6 +2442,7 @@ int main()
     testSavedServers(root);
     testWebDav(root);
     testPdfAndMediaPreview();
+    testZoom();
     testTextPreview(root);
     testPhones();
     testUpdateWindows(root);

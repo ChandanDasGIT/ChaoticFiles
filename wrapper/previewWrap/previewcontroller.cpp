@@ -54,6 +54,7 @@ QVariantMap PreviewController::imageDetails(const QString& path) const
     return {
         {"url", QUrl::fromLocalFile(path)},
         {"animated", reader.supportsAnimation()},
+        {"vector", reader.format().startsWith("svg")},
         {"width", size.width()},
         {"height", size.height()},
     };

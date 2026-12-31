@@ -47,4 +47,15 @@ std::string picture(const std::string& path, int page, int width, int height, co
     return result.exitCode == 0 ? result.output : std::string();
 }
 
+std::string part(const std::string& path, int page, int width, int height, int x, int y, int partWidth, int partHeight,
+                 const std::function<bool()>& cancelled)
+{
+    const std::string number = std::to_string(page);
+    const auto result = Process::run({"pdftoppm", "-f", number, "-l", number, "-cropbox",
+                                      "-scale-to", std::to_string(std::max(width, height)),
+                                      "-x", std::to_string(x), "-y", std::to_string(y),
+                                      "-W", std::to_string(partWidth), "-H", std::to_string(partHeight), "--", path}, cancelled);
+    return result.exitCode == 0 ? result.output : std::string();
+}
+
 } // namespace PdfPages

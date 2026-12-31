@@ -32,38 +32,68 @@ Rectangle {
 
     width: ListView.view.width
     height: Theme.phoneRowHeight
-    color: (selecting || ticking) && isSelected ? Theme.selectionBg : area.pressed ? Theme.pressedBg : "transparent"
+    readonly property bool marked: (selecting || ticking) && isSelected
+    readonly property color tint: isBroken ? Theme.danger : Theme.itemColor(category, colorKey)
+
+    color: "transparent"
     opacity: isCut || faded ? Theme.cutOpacity : 1
 
-    Text {
+    Rectangle {
+        anchors.fill: parent
+        anchors.leftMargin: Theme.phoneRowMargin
+        anchors.rightMargin: Theme.phoneRowMargin
+        anchors.topMargin: 2
+        anchors.bottomMargin: 2
+        radius: Theme.phoneRowRadius
+        color: root.marked ? Theme.selectionBg : area.pressed ? Theme.pressedBg : "transparent"
+    }
+    Rectangle {
         id: icon
         anchors.left: parent.left
         anchors.leftMargin: Theme.phonePadding
         anchors.verticalCenter: parent.verticalCenter
-        width: Theme.phoneIconWidth
-        text: root.isBroken ? Icons.warning : Icons.forItem(root.category, root.iconKey)
-        font.family: Icons.fontFamily
-        font.pixelSize: Theme.phoneFileIconSize
-        color: root.isBroken ? Theme.danger : Theme.itemColor(root.category, root.colorKey)
-        opacity: picture.shown ? 0 : root.isHidden ? Theme.hiddenOpacity : 1
-    }
-    Image {
-        id: picture
-        readonly property bool shown: status === Image.Ready && paintedWidth > 0
-        x: icon.x - (Theme.phonePictureSize - Theme.phoneFileIconSize) / 2
-        anchors.verticalCenter: parent.verticalCenter
-        width: Theme.phonePictureSize
-        height: Theme.phonePictureSize
-        visible: shown
-        asynchronous: true
-        fillMode: Image.PreserveAspectFit
-        sourceSize.width: width * Screen.devicePixelRatio
-        sourceSize.height: height * Screen.devicePixelRatio
+        width: Theme.phoneTileSize
+        height: Theme.phoneTileSize
+        radius: Theme.phoneTileRadius
+        color: picture.visible ? "transparent" : Qt.alpha(root.marked ? Theme.accent : root.tint, Theme.phoneTileTint)
         opacity: root.isHidden ? Theme.hiddenOpacity : 1
-        source: root.hasPicture ? "image://thumb/" + root.category + "/" + encodeURIComponent(root.path) + "#" + root.modifiedText : ""
+
+        Text {
+            anchors.centerIn: parent
+            visible: !picture.visible && !root.marked
+            text: root.isBroken ? Icons.warning : Icons.forItem(root.category, root.iconKey)
+            font.family: Icons.fontFamily
+            font.pixelSize: Theme.phoneFileIconSize
+            color: root.tint
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            visible: root.marked
+            width: Theme.checkBoxSize
+            height: width
+            radius: width / 2
+            color: Theme.accent
+            Text {
+                anchors.centerIn: parent
+                text: Icons.check
+                font.family: Icons.fontFamily
+                font.pixelSize: Theme.phoneSmallFontSize
+                color: Theme.selectionBg
+            }
+        }
+        Image {
+            id: picture
+            anchors.fill: parent
+            visible: status === Image.Ready && paintedWidth > 0 && !root.marked
+            asynchronous: true
+            sourceSize.width: width * Screen.devicePixelRatio
+            sourceSize.height: height * Screen.devicePixelRatio
+            source: root.hasPicture ? "image://thumb/tile-" + root.category + "/" + encodeURIComponent(root.path) + "#" + root.modifiedText : ""
+        }
     }
     Column {
         anchors.left: icon.right
+        anchors.leftMargin: Theme.phonePadding - 2
         anchors.right: parent.right
         anchors.rightMargin: root.ticking ? Theme.phoneBarHeight : Theme.phonePadding
         anchors.verticalCenter: parent.verticalCenter
@@ -105,7 +135,7 @@ Rectangle {
             anchors.centerIn: parent
             width: Theme.checkBoxSize
             height: Theme.checkBoxSize
-            radius: 3
+            radius: width / 2
             color: root.isSelected ? Theme.accentFill : "transparent"
             border.color: root.isSelected ? Theme.accentFill : Theme.textMuted
             Text {

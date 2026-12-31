@@ -9,7 +9,7 @@ Window {
 
     visible: true
     title: "ChaoticFiles"
-    color: selecting ? Theme.selectionBg : Theme.toolbarBg
+    color: Theme.windowBg
 
     function endSelection() {
         selecting = false
@@ -169,6 +169,7 @@ Window {
         PhoneTopBar {
             id: topBar
             width: parent.width
+            visible: !searchBar.open
             session: window.session
             selecting: window.selecting
             onPlacesClicked: sidebar.open()
@@ -178,13 +179,17 @@ Window {
         }
         PhoneSearchBar {
             id: searchBar
-            anchors.top: topBar.bottom
             width: parent.width
             session: window.session
             onFinished: screen.forceActiveFocus()
         }
+        Item {
+            id: header
+            width: parent.width
+            height: searchBar.open ? searchBar.height : topBar.height
+        }
         PhoneFileList {
-            anchors.top: searchBar.bottom
+            anchors.top: header.bottom
             anchors.bottom: parent.bottom
             width: parent.width
             visible: StorageAccess.granted
@@ -195,13 +200,13 @@ Window {
             onMenuRequested: (row, sceneX, sceneY) => window.showRowMenu(row, sceneX, sceneY)
         }
         AccessPage {
-            anchors.top: topBar.bottom
+            anchors.top: header.bottom
             anchors.bottom: parent.bottom
             width: parent.width
             visible: !StorageAccess.granted
         }
         ProgressLine {
-            anchors.top: topBar.bottom
+            anchors.top: header.bottom
             width: parent.width
             progress: FileOpener.progress
             loading: StorageAccess.granted && window.session.loading
@@ -265,6 +270,7 @@ Window {
         onClosed: window.session.clearSelection()
     }
     PhoneSidebar {
+        onAboutToShow: searchBar.putKeyboardAway()
         id: sidebar
         dragMargin: viewer.visible || settings.visible || Uploader.open ? 0 : window.width     // a swipe anywhere on the list
         session: window.session

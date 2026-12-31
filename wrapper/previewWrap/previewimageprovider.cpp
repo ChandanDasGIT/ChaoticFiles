@@ -29,9 +29,14 @@ public:
     PreviewResponse(const QString& id, const QSize& size)
         : m_kind(id.section(QLatin1Char('/'), 0, 0))
         , m_page(id.section(QLatin1Char('/'), 1, 1).toInt())
-        , m_path(QUrl::fromPercentEncoding(id.section(QLatin1Char('/'), 2).toUtf8()).toStdString())
+        , m_path(QUrl::fromPercentEncoding(id.section(QLatin1Char('/'), m_kind == QLatin1String("pdfpart") ? 3 : 2).toUtf8()).toStdString())
         , m_size(size)
     {
+        if (m_kind == QLatin1String("pdfpart")) {
+            const QStringList numbers = id.section(QLatin1Char('/'), 2, 2).split(QLatin1Char(','));      // see PdfPart.qml
+            m_size = {numbers.value(0).toInt(), numbers.value(1).toInt()};
+            m_part = {numbers.value(2).toInt(), numbers.value(3).toInt(), numbers.value(4).toInt(), numbers.value(5).toInt()};
+        }
         setAutoDelete(false);
     }
 
@@ -40,7 +45,7 @@ public:
 
     void run() override
     {
-        if (!m_cancelled) m_image = m_kind == QLatin1String("pdf") ? page() : cover();
+        if (!m_cancelled) m_image = m_kind == QLatin1String("pdf") ? page() : m_kind == QLatin1String("pdfpart") ? part() : cover();
         emit finished();
     }
 
@@ -51,6 +56,16 @@ private:
         return AndroidMedia::pdfPage(QString::fromStdString(m_path), m_page, m_size);
 #else
         return fromBytes(PdfPages::picture(m_path, m_page, m_size.width(), m_size.height(), [this] { return m_cancelled.load(); }));
+#endif
+    }
+
+    QImage part() const
+    {
+#ifdef Q_OS_ANDROID
+        return AndroidMedia::pdfPart(QString::fromStdString(m_path), m_page, m_size, m_part);
+#else
+        return fromBytes(PdfPages::part(m_path, m_page, m_size.width(), m_size.height(), m_part.x(), m_part.y(),
+                                        m_part.width(), m_part.height(), [this] { return m_cancelled.load(); }));
 #endif
     }
 
@@ -77,6 +92,7 @@ private:
     int m_page;
     std::string m_path;
     QSize m_size;
+    QRect m_part;
     QImage m_image;
     std::atomic<bool> m_cancelled {false};
 };

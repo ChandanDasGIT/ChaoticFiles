@@ -62,7 +62,8 @@ Rectangle {
         id: swipe
         target: null
         yAxis.enabled: false
-        enabled: !(root.current?.dragging ?? false)
+        enabled: !(root.current?.dragging ?? false) && !(root.current?.zoom?.zoomed ?? false) && !pinching
+        readonly property bool pinching: root.current?.zoom?.pinching ?? false
         onTranslationChanged: {
             if (!active) return
             const way = translation.x
@@ -77,7 +78,7 @@ Rectangle {
                 return
             }
             const to = root.shift < 0 ? 1 : -1
-            root.step = Math.abs(root.shift) > Theme.phoneSwipe && root.hasFile(to) ? to : 0
+            root.step = !pinching && Math.abs(root.shift) > Theme.phoneSwipe && root.hasFile(to) ? to : 0
             slide.to = -root.step * root.pageStep
             slide.start()
         }
