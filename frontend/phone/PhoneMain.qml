@@ -57,6 +57,7 @@ Window {
             if (one) entries.push({text: "Rename…", icon: Icons.rename, action: actions.rename})
             if (items.every((path) => OperationsController.isArchive(path)))
                 entries.push({text: "Extract Here", icon: Icons.extract, action: done(actions.extract)})
+            if (Uploader.canUpload(items)) entries.push({text: "Upload to…", icon: Icons.upload, action: done(() => Uploader.choosePlace(items))})
             entries.push({text: "Move to Trash", icon: Icons.trash, action: done(actions.moveToTrash)})
             entries.push({separator: true})
             if (folder && !PlacesController.isBookmarked(items[0]))
@@ -127,9 +128,19 @@ Window {
     }
     Connections {
         target: PlacesController
-        function onMounted(path) { window.session.navigate(path) }
+        function onMounted(path) { if (!Uploader.takeServer(path)) window.session.navigate(path) }
         function onProblem(title, text) { actions.showError(title, text) }
         function onMessage(text) { toast.show(text) }
+    }
+    Connections {
+        target: Uploader
+        function onOpenChanged() {
+            if (!Uploader.open) return
+            sidebar.close()
+            menu.close()
+            settings.visible = false
+            if (viewer.visible) viewer.close()
+        }
     }
     Connections {
         target: FileOpener
@@ -147,6 +158,7 @@ Window {
         Keys.onBackPressed: (event) => {
             event.accepted = true
             if (viewer.visible) viewer.close()
+            else if (Uploader.open) Uploader.back()
             else if (settings.visible) settings.visible = false
             else if (searchBar.open) searchBar.stop()
             else if (window.selecting) window.endSelection()
@@ -178,6 +190,7 @@ Window {
             visible: StorageAccess.granted
             session: window.session
             selecting: window.selecting
+            endSpace: uploadButton.visible ? uploadButton.height + 2 * Theme.phonePadding : 0
             onOpened: (row) => window.openRow(row)
             onMenuRequested: (row, sceneX, sceneY) => window.showRowMenu(row, sceneX, sceneY)
         }
@@ -193,7 +206,17 @@ Window {
             progress: FileOpener.progress
             loading: StorageAccess.granted && window.session.loading
         }
+        UploadButton {
+            id: uploadButton
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.phonePadding
+            anchors.bottom: operations.top
+            anchors.bottomMargin: operations.height > 0 ? Theme.phonePadding / 2 : 0
+            visible: window.session.onServer && !window.selecting
+            onClicked: Uploader.chooseFiles(window.session.path)
+        }
         OperationsPanel {
+            id: operations
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.phonePadding
@@ -228,6 +251,11 @@ Window {
             visible: false
             onClosed: visible = false
         }
+        PhonePicker {
+            anchors.fill: parent
+            visible: Uploader.open
+            onConnectRequested: actions.connectToServer()
+        }
     }
 
     PhoneViewer {
@@ -238,7 +266,7 @@ Window {
     }
     PhoneSidebar {
         id: sidebar
-        dragMargin: viewer.visible || settings.visible ? 0 : window.width     // a swipe anywhere on the list
+        dragMargin: viewer.visible || settings.visible || Uploader.open ? 0 : window.width     // a swipe anywhere on the list
         session: window.session
         onSettingsRequested: settings.visible = true
         onConnectRequested: actions.connectToServer()

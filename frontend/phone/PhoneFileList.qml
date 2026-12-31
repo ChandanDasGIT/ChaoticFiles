@@ -5,7 +5,11 @@ Rectangle {
 
     property var session
     property bool selecting: false
+    property bool ticking: false             // every row has a box to tick
+    property bool foldersOnly: false         // files are only shown to know the place
+    property int endSpace: 0                 // room for a button over the last rows
     signal opened(int row)
+    signal ticked(int row)
     signal menuRequested(int row, real sceneX, real sceneY)
 
     color: Theme.windowBg
@@ -32,8 +36,12 @@ Rectangle {
         anchors.fill: parent
         clip: true
         model: root.session.model
+        footer: Item { height: root.endSpace }
         delegate: PhoneFileRow {
             selecting: root.selecting
+            ticking: root.ticking
+            faded: root.foldersOnly && !isDirectory
+            onTicked: root.ticked(index)
             showsPlace: root.session.headerKind !== 0
             onTapped: root.selecting ? root.session.click(index, Qt.ControlModifier) : root.opened(index)
             onHeld: (sceneX, sceneY) => root.menuRequested(index, sceneX, sceneY)

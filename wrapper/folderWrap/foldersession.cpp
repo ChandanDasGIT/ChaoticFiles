@@ -66,7 +66,14 @@ bool FolderSession::canGoUp() const
     return !PathBar::isTop(path) && !PathBar::isVirtual(path);
 }
 
-bool FolderSession::canSearchInside() const { return !WebDav::isRemote(m_tab->history.current()); }
+bool FolderSession::canSearchInside() const { return !onServer(); }
+
+bool FolderSession::onServer() const { return WebDav::isRemote(m_tab->history.current()); }
+
+bool FolderSession::isFolder(int row) const
+{
+    return row >= 0 && row < m_tab->view.count() && m_tab->view.at(row).isDirectory();
+}
 
 bool FolderSession::isTrash() const
 {

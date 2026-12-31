@@ -198,6 +198,7 @@ QtObject {
     readonly property int phoneRowHeight:   64
     readonly property int phonePadding:     16
     readonly property int phoneButtonHeight: 48
+    readonly property int phoneRoundButtonSize: 56
     readonly property int phoneTitleSize:   18
     readonly property int phoneFontSize:    16
     readonly property int phoneSmallFontSize: 13

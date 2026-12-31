@@ -17,6 +17,7 @@ QtObject {
     readonly property string back:          "\uf060"   // arrow-left
     readonly property string forward:       "\uf061"   // arrow-right
     readonly property string up:            "\uf062"   // arrow-up
+    readonly property string upload:        "\uf093"   // upload
     readonly property string refresh:       "\uf2f9"   // rotate-right
     readonly property string chevronRight:  "\uf054"   // chevron-right
     readonly property string chevronDown:   "\uf078"   // chevron-down

@@ -150,12 +150,6 @@ Outcome relocate(const std::string& method, const std::string& from, const std::
     return outcomeOf(response, PathBar::baseName(response.status == 412 ? to : from));
 }
 
-std::string copiesFolder()
-{
-    const char* cache = std::getenv("XDG_CACHE_HOME");
-    return (cache && *cache ? std::string(cache) : PathBar::homeDirectory() + "/.cache") + "/remote";
-}
-
 void setModified(const std::string& file, std::int64_t modified)
 {
     if (modified <= 0) return;
@@ -252,6 +246,17 @@ std::string serverName(const std::string& path)
 {
     Connection connection;
     return find(path, connection) ? connection.server.name : std::string();
+}
+
+std::string onlyServer()
+{
+    const std::vector<Server> all = servers();
+    return all.size() == 1 ? all.front().path : std::string();
+}
+
+bool canUpload(const std::vector<std::string>& paths)
+{
+    return !paths.empty() && !servers().empty() && std::none_of(paths.begin(), paths.end(), isRemote);
 }
 
 std::string address(const std::string& path)
@@ -373,6 +378,12 @@ Outcome upload(const std::string& file, const std::string& path, bool replace, c
     // a broken-off upload can leave a part of the file, but one that found another file there must not touch it
     if (!outcome.ok && response.status != 412 && response.failure != HttpFailure::LocalFile) simple("DELETE", target);
     return outcome;
+}
+
+std::string copiesFolder()
+{
+    const char* cache = std::getenv("XDG_CACHE_HOME");
+    return (cache && *cache ? std::string(cache) : PathBar::homeDirectory() + "/.cache") + "/remote";
 }
 
 bool isAtHand(const std::string& path, std::string& file)

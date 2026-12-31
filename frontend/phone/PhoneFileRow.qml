@@ -19,9 +19,12 @@ Rectangle {
     required property bool isSelected
     required property bool isCut
     property bool selecting: false
+    property bool ticking: false             // with a box to tick at the end
+    property bool faded: false
     property bool showsPlace: false          // where it is, in place of its details
 
     signal tapped()
+    signal ticked()
     signal held(real sceneX, real sceneY)
 
     readonly property bool hasPicture: category === "audio" ? SettingsController.showAlbumArt
@@ -29,8 +32,8 @@ Rectangle {
 
     width: ListView.view.width
     height: Theme.phoneRowHeight
-    color: selecting && isSelected ? Theme.selectionBg : area.pressed ? Theme.pressedBg : "transparent"
-    opacity: isCut ? Theme.cutOpacity : 1
+    color: (selecting || ticking) && isSelected ? Theme.selectionBg : area.pressed ? Theme.pressedBg : "transparent"
+    opacity: isCut || faded ? Theme.cutOpacity : 1
 
     Text {
         id: icon
@@ -62,7 +65,7 @@ Rectangle {
     Column {
         anchors.left: icon.right
         anchors.right: parent.right
-        anchors.rightMargin: Theme.phonePadding
+        anchors.rightMargin: root.ticking ? Theme.phoneBarHeight : Theme.phonePadding
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
         Text {
@@ -90,6 +93,29 @@ Rectangle {
         onPressAndHold: (mouse) => {
             const place = mapToItem(null, mouse.x, mouse.y)
             root.held(place.x, place.y)
+        }
+    }
+    MouseArea {
+        anchors.right: parent.right
+        width: Theme.phoneBarHeight
+        height: parent.height
+        visible: root.ticking
+        onClicked: root.ticked()
+        Rectangle {
+            anchors.centerIn: parent
+            width: Theme.checkBoxSize
+            height: Theme.checkBoxSize
+            radius: 3
+            color: root.isSelected ? Theme.accentFill : "transparent"
+            border.color: root.isSelected ? Theme.accentFill : Theme.textMuted
+            Text {
+                anchors.centerIn: parent
+                visible: root.isSelected
+                text: Icons.check
+                font.family: Icons.fontFamily
+                font.pixelSize: Theme.phoneSmallFontSize
+                color: Theme.textOnAccent
+            }
         }
     }
 }

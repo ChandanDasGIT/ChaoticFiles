@@ -1,6 +1,7 @@
 #include <QtGlobal>
 #ifdef Q_OS_ANDROID
 #include <QGuiApplication>
+#include <QWindow>
 #else
 #include <QApplication>
 #endif
@@ -17,6 +18,7 @@
 #ifdef Q_OS_ANDROID
 #include "backend/network/passwords.h"
 #include "backend/webdav/webdav.h"
+#include "wrapper/androidWrap/exposureguard.h"
 #include "wrapper/androidWrap/httpcarrier.h"
 #include "wrapper/androidWrap/passwordvault.h"
 #include "wrapper/androidWrap/storageaccess.h"
@@ -88,6 +90,7 @@ int main(int argc, char *argv[])
     engine.addImageProvider("appicon", new AppIconProvider);
 #ifdef Q_OS_ANDROID
     engine.loadFromModule("ChaoticFiles", "PhoneMain");
+    if (auto* window = qobject_cast<QWindow*>(engine.rootObjects().value(0))) new ExposureGuard(window);
 #else
     engine.loadFromModule("ChaoticFiles", "Main");
 

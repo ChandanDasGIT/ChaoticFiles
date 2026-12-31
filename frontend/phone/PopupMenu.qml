@@ -14,6 +14,8 @@ Item {
         popup.open()
     }
 
+    function close() { popup.close() }
+
     Popup {
         id: popup
         parent: Overlay.overlay

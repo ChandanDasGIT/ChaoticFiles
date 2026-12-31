@@ -144,6 +144,8 @@ bool Transfer::sendItem(const Item& item, const std::string& folder, const std::
     const bool merge = exists && source != target && item.entry.isDirectory();
     bool replace = false;
     if (!merge) {
+        Entry known;                               // the question describes it, and a change beside it drops the listing
+        if (exists && WebDav::isRemote(target) && !WebDav::known(target, known)) WebDav::list(folder, stop);
         switch (resolveConflict(source, target, exists)) {
         case Decision::Write: break;
         case Decision::WriteOverExisting: replace = true; break;

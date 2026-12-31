@@ -36,6 +36,8 @@ bool isRemote(const std::string& path);
 bool isRoot(const std::string& path);
 bool sameServer(const std::string& a, const std::string& b);
 std::string serverName(const std::string& path);
+std::string onlyServer();                              // its folder, or empty if there are none or several
+bool canUpload(const std::vector<std::string>& paths);  // they are on this device, and there is a server to send them to
 std::string address(const std::string& path);           // https://host/folder/file
 
 Listing list(const std::string& folder, const Cancelled& cancelled = {});
@@ -55,6 +57,7 @@ Outcome upload(const std::string& file, const std::string& path, bool replace, c
 // called, first with 0, if it has to be downloaded.
 Outcome localCopy(const std::string& path, std::string& file, const std::function<void(double)>& progress, const Cancelled& cancelled);
 bool isAtHand(const std::string& path, std::string& file);       // that file, if nothing has to be downloaded for it
+std::string copiesFolder();                             // where copies are kept until the app starts again
 void clearCopies();
 
 } // namespace WebDav

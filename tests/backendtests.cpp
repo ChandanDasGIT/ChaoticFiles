@@ -38,7 +38,9 @@
 #include "shortcuts/shortcutmap.h"
 #include "tabs/tabmanager.h"
 #include "thumbnails/thumbnails.h"
+#include "transfer/sharedfiles.h"
 #include "transfer/transfer.h"
+#include "transfer/uploadchoice.h"
 #include "trash/trash.h"
 #include "undo/undostack.h"
 #include "watcher/folderwatcher.h"
@@ -1771,8 +1773,57 @@ static void testWebDav(const fs::path& root)
     CHECK(WebDav::localCopy(there + "/f/g.txt", copy, {}, {}).ok && WebDav::isAtHand(there + "/f/g.txt", copy) && fs::exists(copy) && fs::path(copy).filename() == "g.txt");
     WebDav::clearCopies();
     CHECK(!fs::exists(copy));
+
+    // uploads: what may go, and files another app only gives the content of
+    CHECK(WebDav::onlyServer() == there && WebDav::canUpload({here + "/pics"}));
+    CHECK(!WebDav::canUpload({}) && !WebDav::canUpload({here + "/pics", there + "/f"}));
+    CHECK(SharedFiles::safeName("../../a\nb", {}) == ".._.._a_b" && SharedFiles::safeName("..", {}) == "Shared file");
+    CHECK(SharedFiles::safeName("", {"Shared file"}) == "Shared file (2)" && SharedFiles::safeName("a.jpg", {"a.jpg", "a (2).jpg"}) == "a (3).jpg");
+    CHECK(SharedFiles::safeName(std::string(239, 'x') + "\u00e4", {}) == std::string(239, 'x'));
+    const auto writes = [&write](const std::string& text, bool works) {
+        return [text, works, &write](const std::string& target, const std::function<bool(std::uint64_t)>& wrote) {
+            write(target, text);
+            return wrote(text.size()) && works;
+        };
+    };
+    std::string shared;
+    {
+        SharedFiles files({{"p.txt", "", writes("one", true)}, {"p.txt", "", writes("two", true)}, {"", here + "/pics/n.txt", {}}});
+        CHECK(files.fetch([](const std::string&, std::uint64_t) {}, [] { return false; }).ok);
+        CHECK(Transfer(TransferKind::Copy, files.paths(), there + "/f", {}).run().errors.empty());
+        shared = files.paths().front();
+        CHECK(fs::exists(shared));
+    }
+    CHECK(!fs::exists(shared) && fs::exists(here + "/pics/n.txt"));
+    CHECK(server.files.count("/dav/f/p.txt") == 1 && server.files.count("/dav/f/p (2).txt") == 1 && server.files.count("/dav/f/n.txt") == 1);
+    UploadChoice choice;
+    CHECK(!choice.open() && !choice.takeServer() && !choice.ready(false, false, 1));
+    CHECK(!choice.chooseFiles(there + "/f").empty() && choice.browsing() && !choice.choosesPlace());
+    CHECK(choice.tap(true) == UploadChoice::Tap::OpenFolder && choice.tap(false) == UploadChoice::Tap::Tick);
+    CHECK(!choice.ready(false, false, 0) && choice.ready(true, false, 1) && choice.summary("1 selected") == "1 selected");
+    CHECK(choice.sources({"/x"}) == std::vector<std::string> {"/x"} && choice.destination("/shown") == there + "/f");
+    CHECK(choice.backLeaves(false) && !choice.backLeaves(true) && !choice.takeServer());
+    CHECK(choice.choosePlace({"/a"}, 2) == there && choice.browsing() && choice.choosesPlace() && choice.summary("") == Format::itemCount(3));
+    CHECK(choice.tap(false) == UploadChoice::Tap::Nothing && !choice.ready(true, false, 0) && !choice.ready(false, true, 0) && choice.ready(false, false, 0));
+    CHECK(choice.sources({"/x"}) == std::vector<std::string> {"/a"} && choice.destination(there) == there);
+    choice.close();
+    CHECK(!choice.open() && choice.summary("x").empty());
+
+    // an item sent before it must not leave the question without the details of the file that is there
+    std::string described;
+    CHECK(FileOps::createFolder(here + "/newer").ok);
+    Transfer(TransferKind::Copy, {here + "/newer", here + "/pics/n.txt"}, there + "/f",
+             {{}, [&described](const std::string&, const std::string& target) { described = FileOps::describe(target); return ConflictAnswer {ConflictChoice::Skip, false}; }}).run();
+    CHECK(!described.empty());
+    SharedFiles broken({{"q", "", writes("x", false)}});
+    CHECK(!broken.fetch([](const std::string&, std::uint64_t) {}, [] { return false; }).error.empty());
+    SharedFiles stopped({{"q", "", writes("x", true)}});
+    const Outcome stop = stopped.fetch([](const std::string&, std::uint64_t) {}, [] { return true; });
+    CHECK(!stop.ok && stop.error.empty());
+
     CHECK(!FileOps::removeTree(there, {}).ok && FileOps::removeTree(there + "/f", {}).ok && server.folders.count("/dav/f") == 0);
     CHECK(WebDav::disconnect("davs://nas.test:8443/dav/").ok && !WebDav::isRemote(there));
+    CHECK(choice.choosePlace({"/a"}, 0).empty() && !choice.browsing() && choice.backLeaves(true) && choice.takeServer() && choice.browsing());
     WebDav::setTransport({});
     if (oldCache.empty()) unsetenv("XDG_CACHE_HOME");
     else setenv("XDG_CACHE_HOME", oldCache.c_str(), 1);

@@ -122,7 +122,7 @@ void HttpCarrier::start(const std::shared_ptr<HttpRequest>& request, const std::
             if (*broken == HttpFailure::None) keep();
             if (!target->flush() && *broken == HttpFailure::None) *broken = HttpFailure::LocalFile;
             target->close();
-        } else {
+        } else if (reply->isOpen()) {                                    // abort() closes it
             response.body = reply->readAll().toStdString();
         }
         response.failure = *broken;

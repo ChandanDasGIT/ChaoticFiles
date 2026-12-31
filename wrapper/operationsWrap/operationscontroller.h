@@ -1,5 +1,6 @@
 #pragma once
 #include "tasks/backgroundjob.h"
+#include "transfer/sharedfiles.h"
 #include "transfer/transfer.h"
 #include "undo/undostack.h"
 
@@ -49,6 +50,10 @@ public:
 
     Q_INVOKABLE void copy(const QStringList& paths, const QString& destination);
     Q_INVOKABLE void move(const QStringList& paths, const QString& destination);
+    void upload(std::vector<std::string> paths, std::vector<SharedFile> shared, const std::string& destination);
+    QString uploadTitle() const;          // of the first upload that runs, or empty
+    QString uploadDetail() const;
+    double uploadProgress() const;
     Q_INVOKABLE void dropUrls(const QList<QUrl>& urls, const QString& destination);   // Ctrl copies, Shift moves
     Q_INVOKABLE void trash(const QStringList& paths);
     Q_INVOKABLE void deleteForever(const QStringList& paths);
@@ -76,6 +81,7 @@ public:
     Q_INVOKABLE void answerConflict(int choice, bool applyToAll);   // 0 replace, 1 skip, 2 keep both, 3 cancel
 
 signals:
+    void uploadsChanged();
     void conflictChanged();
     void undoChanged();
     void message(const QString& text);
@@ -90,6 +96,7 @@ private:
         QString detail;
         double progress = 0;
         bool paused = false;
+        bool upload = false;
         std::shared_ptr<Transfer> transfer;
         std::shared_ptr<std::atomic<bool>> cancelled;
         std::unique_ptr<BackgroundJob> job;
@@ -107,7 +114,12 @@ private:
     int rowOf(int id) const;
     void update(int id, const QString& detail, double progress);
     void finishOperation(int id);
-    void transfer(TransferKind kind, const QStringList& paths, const QString& destination, UndoStep::Kind undoKind);
+    struct Words {
+        QString doing, done, undo;            // "Copying", "Copied", "Copy"
+    };
+    void transfer(TransferKind kind, const std::vector<std::string>& paths, const std::string& destination, const Words& words,
+                  const std::shared_ptr<SharedFiles>& shared = {});
+    const Operation* firstUpload() const;
     void toUi(const BackgroundJob::Handle& handle, std::function<void()> work);
     void showConflict(int id, const std::string& source, const std::string& target,
                       const std::shared_ptr<std::promise<ConflictAnswer>>& answer);

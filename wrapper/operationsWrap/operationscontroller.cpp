@@ -103,6 +103,7 @@ void OperationsController::update(int id, const QString& detail, double progress
     m_operations.at(row)->detail = detail;
     m_operations.at(row)->progress = progress;
     emit dataChanged(index(row), index(row), {DetailRole, ProgressRole});
+    if (m_operations.at(row)->upload) emit uploadsChanged();
 }
 
 void OperationsController::finishOperation(int id)
@@ -112,6 +113,7 @@ void OperationsController::finishOperation(int id)
     beginRemoveRows({}, row, row);
     m_operations.removeAt(row);
     endRemoveRows();
+    emit uploadsChanged();
     emit operationFinished();
 }
 
@@ -178,6 +180,7 @@ void OperationsController::showConflict(int id, const std::string& source, const
 {
     m_conflicts.append({id, source, target, answer});
     emit conflictChanged();
+    emit uploadsChanged();
 }
 
 void OperationsController::answerConflict(int choice, bool applyToAll)
@@ -191,12 +194,12 @@ void OperationsController::answerConflict(int choice, bool applyToAll)
 
 // ---------------------------------------------------------------- copy and move
 
-void OperationsController::transfer(TransferKind kind, const QStringList& paths, const QString& destination, UndoStep::Kind undoKind)
+void OperationsController::transfer(TransferKind kind, const std::vector<std::string>& paths, const std::string& destination,
+                                    const Words& words, const std::shared_ptr<SharedFiles>& shared)
 {
-    if (paths.isEmpty() || PathBar::isVirtual(destination.toStdString())) return;
+    if (paths.empty() || PathBar::isVirtual(destination)) return;
 
-    const QString verb = kind == TransferKind::Copy ? QStringLiteral("Copying") : QStringLiteral("Moving");
-    const int id = addOperation(countText(verb, paths.size()));
+    const int id = addOperation(countText(words.doing, static_cast<qsizetype>(paths.size())));
     Operation& op = *m_operations.at(rowOf(id));
 
     Transfer::Events events;
@@ -215,25 +218,28 @@ void OperationsController::transfer(TransferKind kind, const QStringList& paths,
         return future.get();                  // this background thread waits for the user's answer
     };
 
-    auto worker = std::make_shared<Transfer>(kind, toStd(paths), destination.toStdString(), std::move(events));
+    auto worker = std::make_shared<Transfer>(kind, paths, destination, std::move(events));
     op.transfer = worker;
     emit dataChanged(index(rowOf(id)), index(rowOf(id)), {CanPauseRole});
 
-    const QString doneVerb = kind == TransferKind::Copy ? QStringLiteral("Copied") : QStringLiteral("Moved");
-    const QString undoName = kind == TransferKind::Copy ? QStringLiteral("Copy") : QStringLiteral("Move");
-    op.job->start([this, id, worker, handleSlot, doneVerb, undoName, undoKind](const BackgroundJob::Handle& handle) {
+    const UndoStep::Kind undoKind = kind == TransferKind::Copy ? UndoStep::Kind::Created : UndoStep::Kind::Moved;
+    op.job->start([this, id, worker, handleSlot, words, undoKind, shared, cancelled = op.cancelled](const BackgroundJob::Handle& handle) {
         *handleSlot = std::make_unique<BackgroundJob::Handle>(handle);
-        TransferResult result = worker->run();
-        toUi(handle, [this, id, result, doneVerb, undoName, undoKind] {
+        const Outcome fetched = !shared ? Outcome {} : shared->fetch([this, id, &handle](const std::string& name, std::uint64_t bytes) {
+            toUi(handle, [this, id, detail = qs(Format::preparing(name, bytes))] { update(id, detail, 0); });
+        }, [cancelled] { return cancelled->load(); });
+        TransferResult result = fetched.ok ? worker->run() : TransferResult {};
+        if (!fetched.error.empty()) result.errors.push_back(fetched.error);
+        toUi(handle, [this, id, result, words, undoKind] {
             if (!result.done.empty()) {
-                UndoStep step {undoKind, {}, undoName.toStdString()};
+                UndoStep step {undoKind, {}, words.undo.toStdString()};
                 for (const auto& [from, to] : result.done)
                     step.pairs.emplace_back(undoKind == UndoStep::Kind::Moved ? from : std::string(), to);
                 m_undo.push(std::move(step));
                 emit undoChanged();
             }
             const auto finished = static_cast<qsizetype>(result.done.size() + result.merged);
-            if (finished > 0) emit message(countText(doneVerb, finished) + QStringLiteral("."));
+            if (finished > 0) emit message(countText(words.done, finished) + QStringLiteral("."));
             reportProblems(QStringLiteral("Some items were not transferred"), result.errors);
             finishOperation(id);
         });
@@ -242,12 +248,52 @@ void OperationsController::transfer(TransferKind kind, const QStringList& paths,
 
 void OperationsController::copy(const QStringList& paths, const QString& destination)
 {
-    transfer(TransferKind::Copy, paths, destination, UndoStep::Kind::Created);
+    transfer(TransferKind::Copy, toStd(paths), destination.toStdString(), {QStringLiteral("Copying"), QStringLiteral("Copied"), QStringLiteral("Copy")});
 }
 
 void OperationsController::move(const QStringList& paths, const QString& destination)
 {
-    transfer(TransferKind::Move, paths, destination, UndoStep::Kind::Moved);
+    transfer(TransferKind::Move, toStd(paths), destination.toStdString(), {QStringLiteral("Moving"), QStringLiteral("Moved"), QStringLiteral("Move")});
+}
+
+// ---------------------------------------------------------------- uploads (the phone's; a copy to a server)
+
+void OperationsController::upload(std::vector<std::string> paths, std::vector<SharedFile> shared, const std::string& destination)
+{
+    const auto files = std::make_shared<SharedFiles>(std::move(shared));
+    paths.insert(paths.end(), files->paths().begin(), files->paths().end());
+    const int id = m_nextId;
+    transfer(TransferKind::Copy, paths, destination, {QStringLiteral("Uploading"), QStringLiteral("Uploaded"), QStringLiteral("Upload")}, files);
+    const int row = rowOf(id);
+    if (row < 0) return;
+    m_operations.at(row)->upload = true;
+    emit uploadsChanged();
+}
+
+const OperationsController::Operation* OperationsController::firstUpload() const
+{
+    for (const auto& operation : m_operations)
+        if (operation->upload) return operation.get();
+    return nullptr;
+}
+
+QString OperationsController::uploadTitle() const
+{
+    const Operation* upload = firstUpload();
+    return upload ? upload->title : QString();
+}
+
+QString OperationsController::uploadDetail() const
+{
+    if (hasConflict()) return QStringLiteral("Waiting for your answer");
+    const Operation* upload = firstUpload();
+    return upload ? upload->detail : QString();
+}
+
+double OperationsController::uploadProgress() const
+{
+    const Operation* upload = firstUpload();
+    return upload ? upload->progress : 0;
 }
 
 void OperationsController::dropUrls(const QList<QUrl>& urls, const QString& destination)

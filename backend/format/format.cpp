@@ -90,4 +90,9 @@ std::string copyProgress(std::uint64_t done, std::uint64_t total, std::optional<
     return secondsLeft ? sizes + "  " + name + "  " + timeLeft(*secondsLeft) : sizes + "  " + name;
 }
 
+std::string preparing(const std::string& name, std::uint64_t done)
+{
+    return done > 0 ? "Preparing " + name + "  " + size(done) : "Preparing " + name;
+}
+
 } // namespace Format

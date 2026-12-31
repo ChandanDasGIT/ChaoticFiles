@@ -31,6 +31,7 @@ class FolderSession : public QObject {
     Q_PROPERTY(int headerKind READ headerKind NOTIFY stateChanged)         // 0 normal, 1 the Trash, 2 shows each item's folder
     Q_PROPERTY(bool canSearchInside READ canSearchInside NOTIFY locationChanged)
     Q_PROPERTY(bool canWrite READ canWrite NOTIFY locationChanged)         // whether new items can be put here
+    Q_PROPERTY(bool onServer READ onServer NOTIFY locationChanged)         // a WebDAV server the app itself is connected to
     Q_PROPERTY(bool loading READ loading NOTIFY stateChanged)
     Q_PROPERTY(bool changingFolder READ changingFolder NOTIFY stateChanged)     // its rows are not here yet, and those of the folder before are gone
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
@@ -60,6 +61,8 @@ public:
     bool isTrash() const;
     bool canSearchInside() const;
     bool canWrite() const;
+    bool onServer() const;
+    bool isFolder(int row) const;
     bool isSearching() const { return m_searching; }
     int headerKind() const;
     bool loading() const { return m_loading; }
