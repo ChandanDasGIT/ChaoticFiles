@@ -208,6 +208,7 @@ QtObject {
     readonly property int dialogButtonHeight: 32
     readonly property int dialogButtonMinWidth: 88
     readonly property int dialogButtonPadding: 14
+    readonly property int dialogProblemLines: 3      // room kept for an error
     readonly property int progressHeight:   6
 
     readonly property int conflictWidth:    500

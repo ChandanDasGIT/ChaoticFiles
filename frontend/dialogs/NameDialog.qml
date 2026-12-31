@@ -46,6 +46,11 @@ DialogFrame {
 
     width: Math.min(Theme.dialogWidth, maxWidth)
 
+    FontMetrics {
+        id: problemMetrics
+        font.pixelSize: Theme.smallFontSize
+    }
+
     Column {
         width: parent.width
         spacing: 12
@@ -96,10 +101,12 @@ DialogFrame {
         }
         Text {
             width: parent.width
-            visible: root.problem !== ""
+            height: Math.ceil(maximumLineCount * problemMetrics.lineSpacing)     // always there: a dialog can't count on growing once open
             text: root.problem
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
+            maximumLineCount: Theme.dialogProblemLines
+            elide: Text.ElideRight
             font.pixelSize: Theme.smallFontSize
             color: Theme.danger
         }
