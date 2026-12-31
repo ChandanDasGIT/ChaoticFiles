@@ -267,4 +267,10 @@ FocusScope {
             color: Theme.textMuted
         }
     }
+
+    ProgressLine {
+        y: header.visible ? header.height : 0
+        width: parent.width
+        loading: root.session.loading
+    }
 }

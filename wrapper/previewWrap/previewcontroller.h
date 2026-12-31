@@ -23,6 +23,7 @@ public:
     Q_INVOKABLE void clear();
     // {url, animated, width, height} of an image, read from its header; width and height are as it is shown, turned upright
     Q_INVOKABLE QVariantMap imageDetails(const QString& path) const;
+    Q_INVOKABLE bool canReadAhead(const QString& path) const;                // before it is looked at; not from a server
     Q_INVOKABLE QUrl fileUrl(const QString& path) const;
     Q_INVOKABLE double steppedVolume(double volume, int steps) const;
     Q_INVOKABLE QString clockText(qint64 milliseconds) const;

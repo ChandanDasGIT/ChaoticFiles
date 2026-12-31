@@ -1,6 +1,7 @@
 #include "previewcontroller.h"
 
 #include "magic/magicfile.h"
+#include "network/networkshares.h"
 #include "preview/mediacontrols.h"
 
 #include <QFile>
@@ -56,6 +57,11 @@ QVariantMap PreviewController::imageDetails(const QString& path) const
         {"width", size.width()},
         {"height", size.height()},
     };
+}
+
+bool PreviewController::canReadAhead(const QString& path) const
+{
+    return !NetworkShares::isOnServer(path.toStdString());
 }
 
 QUrl PreviewController::fileUrl(const QString& path) const

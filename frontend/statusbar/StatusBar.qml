@@ -6,6 +6,8 @@ Rectangle {
 
     property var session
     property string message: ""
+    readonly property bool loading: session?.loading ?? false
+    onLoadingChanged: if (loading) loadingTimer.restart()
     signal updateClicked()
 
     function showMessage(text) {
@@ -26,9 +28,6 @@ Rectangle {
     Timer {
         id: loadingTimer
         interval: Theme.loadingDelayMs
-        running: root.session?.loading ?? false
-        onTriggered: loadingText.visible = true
-        onRunningChanged: if (!running) loadingText.visible = false
     }
 
     Row {
@@ -40,6 +39,7 @@ Rectangle {
         clip: true
 
         Text {
+            visible: !(root.session?.changingFolder ?? false)
             text: root.session?.itemsText ?? ""
             font.pixelSize: Theme.smallFontSize
             color: Theme.textMuted
@@ -51,8 +51,7 @@ Rectangle {
             color: Theme.text
         }
         Text {
-            id: loadingText
-            visible: false
+            visible: root.loading && !loadingTimer.running
             text: "Loading…"
             font.pixelSize: Theme.smallFontSize
             color: Theme.textMuted
