@@ -12,6 +12,7 @@
 #include "folderviews/folderviews.h"
 #include "filetype/filetype.h"
 #include "mimetypes/mimetypes.h"
+#include "mounts/mounts.h"
 #include "update/update.h"
 #include "diskusage/diskusage.h"
 #include "folderscan/folderscan.h"
@@ -47,8 +48,12 @@
 #include <future>
 #include <string>
 #include <fcntl.h>
+#include <linux/capability.h>
+#include <sched.h>
 #include <sys/file.h>
+#include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <thread>
 #include <unistd.h>
 
@@ -67,6 +72,42 @@ static int failures = 0;
 static void touch(const fs::path& path, const std::string& text = "")
 {
     std::ofstream(path) << text;
+}
+
+// Every mounted disk has its own Trash, and the tests empty the Trash: the real ones are covered with an empty
+// folder that only this process sees. Returns false if one can't be covered, and then no test may run.
+static bool hideRealTrashes()
+{
+    const std::string name = "/.Trash-" + std::to_string(getuid());
+    const auto trashes = [&name] {
+        std::vector<std::string> found;
+        for (const Mount& mount : Mounts::all()) {
+            const std::string trash = (mount.mountPoint == "/" ? "" : mount.mountPoint) + name;
+            if (Trash::isTrustworthy(trash)) found.push_back(trash);
+        }
+        return found;
+    };
+    if (trashes().empty()) return true;
+
+    const std::string user = std::to_string(getuid()), group = std::to_string(getgid());
+    if (unshare(CLONE_NEWUSER | CLONE_NEWNS) != 0) return false;
+    touch("/proc/self/setgroups", "deny");
+    touch("/proc/self/uid_map", user + " " + user + " 1");
+    touch("/proc/self/gid_map", group + " " + group + " 1");
+    if (mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) != 0) return false;
+    for (const std::string& trash : trashes()) mount("tmpfs", trash.c_str(), "tmpfs", 0, nullptr);
+
+    // the rights that allowed this would also open folders that must stay closed in the tests
+    __user_cap_header_struct header {_LINUX_CAPABILITY_VERSION_3, 0};
+    __user_cap_data_struct none[2] {};
+    return syscall(SYS_capset, &header, none) == 0 && trashes().empty();
+}
+
+static bool onlyTestTrash(const fs::path& root)
+{
+    const auto items = Trash::list();
+    return std::all_of(items.begin(), items.end(),
+                       [&root](const TrashItem& item) { return item.path.rfind(root.string() + "/", 0) == 0; });
 }
 
 static Entry fileEntry(const std::string& name, std::uint64_t size = 0, bool directory = false)
@@ -500,6 +541,8 @@ static void testTrash(const fs::path& root)
     CHECK(Trash::remove(second).ok && !fs::exists(second));
     touch(file, "still here");
     CHECK(!Trash::remove(file).ok && fs::exists(file));      // not in the Trash: refused
+    CHECK(onlyTestTrash(root));
+    if (!onlyTestTrash(root)) return;                        // never empty a real one
     CHECK(Trash::empty().ok && Trash::list().empty());
     CHECK(fs::exists(file));
 
@@ -1934,6 +1977,10 @@ static void testThumbnails(const fs::path& root)
 
 int main()
 {
+    if (!hideRealTrashes()) {
+        std::printf("The Trash of a real disk can't be hidden from the tests, so they did not run.\n");
+        return 2;
+    }
     char pattern[] = "/tmp/chaoticfiles-tests-XXXXXX";
     const char* made = mkdtemp(pattern);
     if (!made) return 2;
