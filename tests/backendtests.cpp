@@ -49,6 +49,8 @@
 #include "webdav/davlisting.h"
 #include "webdav/webdav.h"
 
+#include <pthread.h>
+#include <csignal>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -67,6 +69,7 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -2325,6 +2328,39 @@ static void testUpdateWindows(const fs::path& root)
     CHECK(flock(third, LOCK_EX | LOCK_NB) != 0);
     close(third);
     CHECK(!Update::otherInstancesRunning());
+
+    // another program's window counts; one that ended while a part of it hangs does not, though it keeps the lock
+    int ready[2], end[2];
+    CHECK(pipe(ready) == 0 && pipe(end) == 0);
+    const pid_t child = fork();
+    if (child == 0) {
+        flock(open(lock.c_str(), O_RDWR), LOCK_SH | LOCK_NB);
+        pthread_t hanging;
+        pthread_create(&hanging, nullptr, [](void*) -> void* { sleep(30); _exit(0); }, nullptr);
+        char go = 'r';
+        if (write(ready[1], &go, 1) != 1 || read(end[0], &go, 1) != 1) _exit(1);
+        syscall(SYS_exit, 0);                        // only this thread
+    }
+    char byte = 'e';
+    CHECK(read(ready[0], &byte, 1) == 1);
+    CHECK(Update::isRunning(child) && Update::otherInstancesRunning());
+    const std::string childStage = folder + "/childstage";
+    fs::create_directories(childStage);
+    Update::claimStage(childStage, child);
+    CHECK(Update::stageOwner(childStage) == child);
+    CHECK(write(end[1], &byte, 1) == 1);
+    for (int tries = 0; tries < 200 && Update::isRunning(child); ++tries) usleep(10000);
+    const int check = open(lock.c_str(), O_RDWR);
+    flock(check, LOCK_SH | LOCK_NB);
+    CHECK(Update::otherInstancesRunning());          // a running one besides the dead one
+    close(check);
+    CHECK(kill(child, 0) == 0 && !Update::isRunning(child));
+    CHECK(!Update::otherInstancesRunning());
+    CHECK(Update::stageOwner(childStage) == 0);
+    kill(child, SIGKILL);
+    waitpid(child, nullptr, 0);
+    for (const int pipeEnd : {ready[0], ready[1], end[0], end[1]}) close(pipeEnd);
+    CHECK(!Update::isRunning(999999999) && Update::isRunning(getpid()));
 
     // the update's folder belongs to the window getting it, while that window runs
     const std::string stage = folder + "/stage";

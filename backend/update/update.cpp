@@ -7,6 +7,7 @@ extern "C" {
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <fcntl.h>
 #include <filesystem>
@@ -14,6 +15,7 @@ extern "C" {
 #include <iterator>
 #include <sstream>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
 #include <vector>
@@ -76,6 +78,26 @@ void writeWhole(const std::string& path, const std::string& text)
         file << text;
     }
     std::rename(temporary.c_str(), path.c_str());
+}
+
+// Whether a running program holds the lock besides this one. If the system doesn't say who does, one is assumed.
+bool lockHolderRuns()
+{
+    struct stat info {};
+    if (fstat(instanceLock, &info) != 0) return true;
+    const std::string inode = ":" + std::to_string(info.st_ino);     // not the device: btrfs gives another one here
+    std::ifstream locks("/proc/locks");
+    int own = 0, dead = 0;
+    for (std::string line; std::getline(locks, line);) {
+        std::istringstream words(line);
+        std::string number, kind, mode, access, file;
+        int pid = 0;
+        if (!(words >> number >> kind >> mode >> access >> pid >> file) || kind != "FLOCK" || !file.ends_with(inode)) continue;
+        if (pid == getpid()) ++own;
+        else if (Update::isRunning(pid)) return true;
+        else ++dead;
+    }
+    return own > 1 || dead == 0;
 }
 
 int requesterIn(const std::string& folder)
@@ -213,7 +235,24 @@ bool otherInstancesRunning()
     // a refused change of lock loses the lock already held, so it is always taken back
     const bool others = flock(instanceLock, LOCK_EX | LOCK_NB) != 0;
     flock(instanceLock, LOCK_SH | LOCK_NB);
-    return others;
+    return others && lockHolderRuns();
+}
+
+bool isRunning(int pid)
+{
+    std::ifstream status("/proc/" + std::to_string(pid) + "/status");
+    bool found = false;
+    for (std::string line; std::getline(status, line);) {
+        std::istringstream words(line);
+        std::string name, value;
+        words >> name >> value;
+        if (name == "State:") {
+            found = true;
+            if (value == "Z" || value == "X") return false;
+        }
+        if ((name == "SigPnd:" || name == "ShdPnd:") && (std::stoull(value, nullptr, 16) & (1ull << (SIGKILL - 1)))) return false;
+    }
+    return found;
 }
 
 void claimStage(const std::string& stage, int pid)
@@ -228,8 +267,7 @@ int stageOwner(const std::string& stage)
     file >> pid;
     if (pid <= 0) return 0;
     // a crashed window's pid can be reused by another program, so the owner also has to hold the instance lock
-    std::error_code error;
-    if (!std::filesystem::exists("/proc/" + std::to_string(pid), error)) return 0;
+    if (!isRunning(pid)) return 0;
     return pid == getpid() || otherInstancesRunning() ? pid : 0;
 }
 

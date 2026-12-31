@@ -51,6 +51,9 @@ int stageOwner(const std::string& stage);                            // a runnin
 // Every running copy of the app keeps this lock, so an update can tell when another window is open.
 bool holdInstanceLock(const std::string& path);
 bool otherInstancesRunning();
+// Not one that has ended or was killed but can't go away, because a part of it waits for a disk or server that
+// doesn't answer. Such a program has no window and never lets go of the lock.
+bool isRunning(int pid);
 
 // Closing every window for an update. The window that restarts keeps asking, in a file in `folder`, and the others
 // answer by leaving their tabs there and quitting. A request that nobody renews runs out, so a crash can't close
