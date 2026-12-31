@@ -284,5 +284,6 @@ Window {
         onDialogClosed: screen.forceActiveFocus()
     }
     PropertiesDialog { onClosed: screen.forceActiveFocus() }
+    PhoneUpdateDialog { onClosed: screen.forceActiveFocus() }
     PopupMenu { id: menu }
 }

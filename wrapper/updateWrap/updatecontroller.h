@@ -10,12 +10,14 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
+class QJsonObject;
 class QJSEngine;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QQmlEngine;
 
-// New versions (UpdateController in QML). Every six hours, if the switch is on, it asks GitHub for the latest release:
+// New versions (UpdateController in QML). On Android PhoneUpdater looks for them instead, at every start.
+// Every six hours, if the switch is on, it asks GitHub for the latest release:
 // a newer one shows the green dot in the status bar. The update itself only starts from Update now in the settings.
 //
 // How an update stays safe: every release has update-manifest.txt (version, file names and their SHA-256) and
@@ -66,6 +68,14 @@ public:
     Q_INVOKABLE void cancelRestart();
     Q_INVOKABLE void openReleasePage();
 
+    // for PhoneUpdater, which does the updating on Android
+    static QString versionOf(const QJsonObject& release);                      // without the v; empty if it is not a version
+    QNetworkReply* askLatest();
+    QNetworkReply* get(const QString& url, qint64 from = 0);
+    void rememberLatest(const QString& version);
+    QString skippedVersion() const { return m_skipped; }
+    void skipVersion(const QString& version);
+
     // Takes what the launcher left in the environment, so that the apps opened from this one don't inherit it.
     static void readEnvironment();
     // The new version's window exists: the install script then knows the update worked.
@@ -84,7 +94,6 @@ private:
     explicit UpdateController(QObject* parent);
 
     QNetworkAccessManager* net();
-    QNetworkReply* get(const QString& url);
     QString releaseFileUrl(const QString& name) const;
     void readLatest();                             // what any window found last, from the shared settings
     void considerChecking();
@@ -112,6 +121,7 @@ private:
 
     Kind m_kind = Kind::Manual;
     QString m_latest;                              // the newest version known, without the v
+    QString m_skipped;                             // no dot for this one
     QString m_status;
     bool m_busy = false;
     bool m_ready = false;

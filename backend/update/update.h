@@ -22,6 +22,7 @@ struct Manifest {
 
 bool isVersion(const std::string& text);                           // digits and dots only: 1.1, 2.0.3
 bool isNewer(const std::string& version, const std::string& running);
+bool isOffered(const std::string& version, const std::string& running, const std::string& skipped);
 std::optional<Manifest> parseManifest(const std::string& text);     // nothing unless every line is exactly right
 
 // The public key is 64 hex digits and the signature is the raw 64 bytes, of Ed25519.

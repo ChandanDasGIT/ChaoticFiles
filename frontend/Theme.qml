@@ -262,6 +262,7 @@ QtObject {
     readonly property int dialogButtonPadding: phone ? 11 : 14
     readonly property int dialogProblemLines: 3      // room kept for an error
     readonly property int progressHeight:   6
+    readonly property int updateNotesHeight: 220
 
     readonly property int conflictWidth:    500
     readonly property int openWithHeight:   460

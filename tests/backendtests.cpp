@@ -13,6 +13,7 @@
 #include "filetype/filetype.h"
 #include "mimetypes/mimetypes.h"
 #include "mounts/mounts.h"
+#include "update/phoneupdate.h"
 #include "update/update.h"
 #include "diskusage/diskusage.h"
 #include "folderscan/folderscan.h"
@@ -2240,6 +2241,73 @@ static void testUpdate(const fs::path& root)
     CHECK(!Update::otherInstancesRunning());
 }
 
+static void testPhoneUpdate(const fs::path& root)
+{
+    const std::string folder = (root / "phoneupdate").string();
+    fs::create_directories(folder);
+    const std::string body = "a new app";
+    PhoneUpdate::Release release {"1.2", "What's new", "App-1.2-arm64.apk", "https://example.org/App.apk",
+                                  static_cast<std::int64_t>(body.size()), "sha256:" + Hashing::hashText("SHA-256", body)};
+    CHECK(PhoneUpdate::isPhoneFile("App.apk") && !PhoneUpdate::isPhoneFile("App.AppImage") && !PhoneUpdate::isPhoneFile("../App.apk"));
+    CHECK(Update::isOffered("1.2", "1.1", "") && !Update::isOffered("1.2", "1.1", "1.2") && Update::isOffered("1.3", "1.1", "1.2"));
+
+    // at the start: only a newer one that was not skipped and has a file; by hand: also a skipped one
+    const auto shows = [&release](bool byHand, const std::string& running, const std::string& skipped, bool file) {
+        PhoneUpdate update(running);
+        PhoneUpdate::Release it = release;
+        if (!file) it.url.clear();
+        return update.startCheck(byHand) && update.found(it, skipped);
+    };
+    CHECK(shows(false, "1.1", "", true) && !shows(false, "1.2", "", true) && !shows(false, "1.1", "1.2", true) && !shows(false, "1.1", "", false));
+    CHECK(shows(true, "1.1", "1.2", true) && shows(true, "1.1", "", false) && !shows(true, "1.2", "", true));
+
+    PhoneUpdate update("1.1");
+    CHECK(!update.start("") && !update.start("1.1") && update.checksAtStart(true) && !update.checksAtStart(false));
+    CHECK(update.startCheck(true) && update.checkButton() == "Checking…" && !update.startCheck(true));
+    CHECK(update.found(release, "") && update.checkButton() == "Show update");
+    CHECK(update.title() == "Update available" && update.mainButton() == "Update" && update.offersSkip() && !update.offersPage());
+
+    CHECK(!update.startDownload("") && !update.error().empty() && update.mainButton() == "Try again" && update.offersPage());
+    CHECK(update.startDownload(folder) && update.error().empty() && update.closeButton() == "Cancel" && update.needsDownload());
+    CHECK(update.target() == folder + "/1.2-App-1.2-arm64.apk");
+    touch(update.part(), body.substr(0, 4));
+    CHECK(update.resumeFrom() == 4 && update.progress(4) && update.percent() == 44 && !update.progress(4));
+    update.cancel();
+    CHECK(!update.downloading() && fs::exists(update.part()));                      // goes on from there next time
+    update.downloaded("");
+    CHECK(update.next(true, true) == PhoneUpdate::Next::Wait);                      // cancelled: never installed
+    CHECK(PhoneUpdate::bodyOf(206, 4) == PhoneUpdate::Body::Append && PhoneUpdate::bodyOf(200, 4) == PhoneUpdate::Body::StartOver);
+    CHECK(PhoneUpdate::bodyOf(200, 0) == PhoneUpdate::Body::Append && PhoneUpdate::bodyOf(404, 0) == PhoneUpdate::Body::Ignore);
+
+    // damaged: refused and removed, also a finished file from an earlier start
+    const auto finish = [&release](const std::string& target) { return PhoneUpdate::finish(target, release.size, release.digest, {}); };
+    CHECK(update.startDownload(folder));
+    touch(update.part(), "a bad app");
+    CHECK(!update.needsDownload() && !finish(update.target()).empty() && !fs::exists(update.target()) && !fs::exists(update.part()));
+    touch(update.target(), "short");
+    CHECK(!finish(update.target()).empty() && !fs::exists(update.target()));
+    touch(update.part(), body);
+    CHECK(finish(update.target()).empty() && fs::exists(update.target()) && !update.needsDownload());
+
+    update.downloaded("");
+    CHECK(update.next(false, true) == PhoneUpdate::Next::Wait);                     // not on screen
+    CHECK(update.next(true, false) == PhoneUpdate::Next::Wait && update.mainStep() == PhoneUpdate::Step::OpenPermission);
+    CHECK(update.next(true, true) == PhoneUpdate::Next::Install && update.file() == update.target());
+    update.handedOver();
+    update.cancel();                                                                // the window closes for the installer
+    CHECK(!update.screenChanged(true) && !update.screenChanged(false) && update.screenChanged(true));
+    CHECK(update.title() == "The update didn't finish" && update.offersPage() && update.mainButton() == "Try again");
+
+    PhoneUpdate later("1.1");
+    CHECK(later.start("1.2") && later.checksAtStart(false) && later.mainStep() == PhoneUpdate::Step::OpenPage);
+    release.digest.clear();
+    CHECK(later.startCheck(false) && later.found(release, "1.2") && !later.startDownload(folder) && !later.error().empty());
+
+    touch(fs::path(folder) / "1.10-App.apk.part", "x");
+    PhoneUpdate::removeOldFiles(folder, "1.2");
+    CHECK(!fs::exists(update.target()) && fs::exists(fs::path(folder) / "1.10-App.apk.part"));
+}
+
 static void testUpdateWindows(const fs::path& root)
 {
     const std::string folder = (root / "windows").string();
@@ -2440,6 +2508,7 @@ int main()
     testMimeTypes(root);
     testTyping();
     testUpdate(root);
+    testPhoneUpdate(root);
     testFormat();
     testHistory();
     testPathBar();

@@ -118,21 +118,15 @@ Rectangle {
             }
             Text {
                 width: parent.width
-                visible: text !== ""
                 wrapMode: Text.Wrap
-                text: UpdateController.available ? "Version " + UpdateController.latestVersion + " is available." : UpdateController.status
+                text: PhoneUpdater.checkText
                 font.pixelSize: Theme.phoneFontSize
                 color: Theme.textMuted
             }
             Row {
                 spacing: Theme.toolbarMargin
-                DialogButton { text: "Check now"; active: !UpdateController.busy; onClicked: UpdateController.checkNow() }
-                DialogButton {
-                    visible: UpdateController.available
-                    primary: true
-                    text: "Open download page"
-                    onClicked: UpdateController.openReleasePage()
-                }
+                DialogButton { visible: PhoneUpdater.checkFailed; text: "Releases page"; onClicked: PhoneUpdater.openPage() }
+                DialogButton { text: PhoneUpdater.checkButton; active: !PhoneUpdater.checking; onClicked: PhoneUpdater.checkNow() }
             }
         }
     }

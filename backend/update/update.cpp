@@ -101,6 +101,11 @@ bool isNewer(const std::string& version, const std::string& running)
     return isVersion(version) && numbers(version) > numbers(running);
 }
 
+bool isOffered(const std::string& version, const std::string& running, const std::string& skipped)
+{
+    return isNewer(version, running) && version != skipped;
+}
+
 std::optional<Manifest> parseManifest(const std::string& text)
 {
     std::istringstream lines(text);

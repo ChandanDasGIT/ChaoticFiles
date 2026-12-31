@@ -90,6 +90,7 @@ UpdateController::UpdateController(QObject* parent)
 {
     m_autoCheck = m_settings.value("updates/check", true).toBool();
     m_latest = m_settings.value("updates/latest").toString();
+    m_skipped = m_settings.value("updates/skipped").toString();
 
     QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/ChaoticFiles"));
     Update::holdInstanceLock((QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
@@ -159,7 +160,7 @@ QString UpdateController::version() const
 
 bool UpdateController::available() const
 {
-    return Update::isNewer(m_latest.toStdString(), version().toStdString());
+    return Update::isOffered(m_latest.toStdString(), version().toStdString(), m_skipped.toStdString());
 }
 
 void UpdateController::setStatus(const QString& text)
@@ -203,15 +204,44 @@ QNetworkAccessManager* UpdateController::net()
     return m_net;
 }
 
-QNetworkReply* UpdateController::get(const QString& url)
+QNetworkReply* UpdateController::get(const QString& url, qint64 from)
 {
     QNetworkRequest request {QUrl(url)};
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ChaoticFiles"));
     request.setTransferTimeout(kNetworkTimeoutMs);
+    if (from > 0) request.setRawHeader("Range", "bytes=" + QByteArray::number(from) + "-");
     return net()->get(request);
 }
 
 // ------------------------------------------------------------------ is there a new version?
+
+QString UpdateController::versionOf(const QJsonObject& release)
+{
+    const QString tag = release.value("tag_name").toString();
+    return tag.startsWith(QLatin1Char('v')) && Update::isVersion(tag.mid(1).toStdString()) ? tag.mid(1) : QString();
+}
+
+QNetworkReply* UpdateController::askLatest()
+{
+    return get(QStringLiteral(UPDATE_API_URL "/releases/latest"));
+}
+
+void UpdateController::rememberLatest(const QString& version)
+{
+    m_latest = version;
+    m_settings.setValue("updates/latest", m_latest);
+    m_settings.setValue("updates/lastCheck", QDateTime::currentSecsSinceEpoch());
+    m_settings.sync();
+    emit changed();
+}
+
+void UpdateController::skipVersion(const QString& version)
+{
+    m_skipped = version;
+    m_settings.setValue("updates/skipped", version);
+    m_settings.sync();
+    emit changed();
+}
 
 void UpdateController::readLatest()
 {
@@ -225,6 +255,9 @@ void UpdateController::readLatest()
 void UpdateController::considerChecking()
 {
     readLatest();
+#ifdef Q_OS_ANDROID
+    return;
+#endif
     if (!m_autoCheck) return;
     const qint64 last = m_settings.value("updates/lastCheck", 0).toLongLong();
     if (QDateTime::currentSecsSinceEpoch() - last >= kCheckEverySeconds) check(false);
@@ -241,21 +274,17 @@ void UpdateController::check(bool byHand)
     m_busy = true;
     if (byHand) setStatus(QStringLiteral("Checking for updates…"));
 
-    QNetworkReply* reply = get(QStringLiteral(UPDATE_API_URL "/releases/latest"));
+    QNetworkReply* reply = askLatest();
     connect(reply, &QNetworkReply::finished, this, [this, reply, byHand] {
         reply->deleteLater();
         m_busy = false;
-        const QString tag = QJsonDocument::fromJson(reply->readAll()).object().value("tag_name").toString();
-        if (reply->error() != QNetworkReply::NoError || !tag.startsWith(QLatin1Char('v'))
-            || !Update::isVersion(tag.mid(1).toStdString())) {
+        const QString latest = versionOf(QJsonDocument::fromJson(reply->readAll()).object());
+        if (reply->error() != QNetworkReply::NoError || latest.isEmpty()) {
             if (byHand) setStatus(QStringLiteral("Could not reach GitHub. Try again later."));
             else emit changed();
             return;                                                // quietly: being offline is normal
         }
-        m_latest = tag.mid(1);
-        m_settings.setValue("updates/latest", m_latest);
-        m_settings.setValue("updates/lastCheck", QDateTime::currentSecsSinceEpoch());
-        m_settings.sync();
+        rememberLatest(latest);
         if (available()) setStatus(QStringLiteral("Version %1 is available.").arg(m_latest));
         else if (byHand) setStatus(QStringLiteral("You have the latest version."));
         else emit changed();
