@@ -17,6 +17,15 @@
 
 namespace {
 
+#ifdef __ANDROID__
+// Android only has this from version 14 on; -1 with ENOSYS makes the caller read and write instead
+ssize_t copy_file_range(int, off64_t*, int, off64_t*, std::size_t, unsigned)
+{
+    errno = ENOSYS;
+    return -1;
+}
+#endif
+
 constexpr std::size_t kBufferSize = 1024 * 1024;
 constexpr std::int64_t kReportEveryMs = 80;
 constexpr std::int64_t kSpeedSampleMs = 1000;
@@ -164,6 +173,7 @@ void Transfer::measure(const std::string& path, std::uint64_t& bytes, std::uint6
 
 TransferResult Transfer::run()
 {
+    if (isRemote()) return runRemote();
     struct stat destination {};
     if (stat(m_destination.c_str(), &destination) != 0 || !S_ISDIR(destination.st_mode)) {
         m_result.errors.push_back("The destination folder doesn't exist.");

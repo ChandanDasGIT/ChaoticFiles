@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What other apps can be handed: files on the phone's storage or an SD card, and copies from a server. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="external_path" path="/"/>
+    <root-path name="storage" path="storage/"/>
+    <cache-path name="cache" path="remote/"/>
+</paths>

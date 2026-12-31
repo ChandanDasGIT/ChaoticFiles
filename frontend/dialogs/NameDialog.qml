@@ -77,6 +77,7 @@ DialogFrame {
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
                 selectByMouse: true
+                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                 font.pixelSize: Theme.fontSize
                 color: Theme.text
                 selectionColor: Theme.selectionBg

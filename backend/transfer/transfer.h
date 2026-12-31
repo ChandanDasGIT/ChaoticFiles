@@ -1,4 +1,7 @@
 #pragma once
+#include "entry/entry.h"
+#include "fileops/fileops.h"
+
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -67,8 +70,10 @@ public:
     TransferResult run();
     void cancel();
     void setPaused(bool paused);
+    bool canPause() const { return !isRemote(); }
 
 private:
+    struct Item;
     enum class Decision { Write, WriteOverExisting, Skip, Stop };
 
     bool shouldStop();
@@ -81,6 +86,15 @@ private:
     bool copyData(int from, int to, std::uint64_t size, const std::string& name);
     void measure(const std::string& path, std::uint64_t& bytes, std::uint64_t& files) const;
     void fail(const std::string& path, int error);
+
+    bool isRemote() const;                        // with a server at one end; see remotetransfer.cpp
+    TransferResult runRemote();
+    bool readItem(const std::string& path, Item& item);
+    bool readContents(Item& item);
+    bool sendItem(const Item& item, const std::string& folder, const std::vector<Entry>& there, bool topLevel);
+    Outcome sendFile(const std::string& source, const std::string& target, bool replace, std::uint64_t before);
+    Outcome removeEmptied(const std::string& folder);
+    void countAsDone(const Item& item, std::uint64_t bytesBefore);
 
     TransferKind m_kind;
     std::vector<std::string> m_sources;

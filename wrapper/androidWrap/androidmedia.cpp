@@ -1,0 +1,68 @@
+#include "androidmedia.h"
+
+#include <QJniEnvironment>
+#include <QJniObject>
+
+namespace {
+
+constexpr char kReader[] = "io/github/chandandasgit/chaoticfiles/MediaReader";
+
+QImage toImage(const QJniObject& bitmap)
+{
+    if (!bitmap.isValid()) return {};
+    QImage image(bitmap.callMethod<jint>("getWidth"), bitmap.callMethod<jint>("getHeight"), QImage::Format_RGBA8888_Premultiplied);
+    if (image.isNull() || image.sizeInBytes() != bitmap.callMethod<jint>("getByteCount")) return {};
+    QJniEnvironment env;
+    const QJniObject buffer = QJniObject::fromLocalRef(env->NewDirectByteBuffer(image.bits(), image.sizeInBytes()));
+    QJniObject::callStaticMethod<void>(kReader, "copy", "(Landroid/graphics/Bitmap;Ljava/nio/ByteBuffer;)V", bitmap.object(), buffer.object());
+    bitmap.callMethod<void>("recycle");
+    return image;
+}
+
+jstring text(const QJniObject& string) { return string.object<jstring>(); }
+
+} // namespace
+
+namespace AndroidMedia {
+
+PdfFile pdf(const QString& path)
+{
+    const QJniObject name = QJniObject::fromString(path);
+    const QJniObject sizes = QJniObject::callStaticObjectMethod(kReader, "pdfSizes", "(Ljava/lang/String;)[D", text(name));
+    if (!sizes.isValid()) return PdfPages::unreadable();
+    QJniEnvironment env;
+    const auto array = sizes.object<jdoubleArray>();
+    std::vector<double> numbers(static_cast<std::size_t>(env->GetArrayLength(array)));
+    if (numbers.empty()) return PdfPages::locked();
+    env->GetDoubleArrayRegion(array, 0, static_cast<jsize>(numbers.size()), numbers.data());
+    PdfFile file;
+    for (std::size_t i = 0; i + 1 < numbers.size(); i += 2) file.pages.push_back({numbers[i], numbers[i + 1]});
+    return file;
+}
+
+QImage pdfPage(const QString& path, int page, const QSize& size)
+{
+    const QJniObject name = QJniObject::fromString(path);
+    return toImage(QJniObject::callStaticObjectMethod(kReader, "pdfPage", "(Ljava/lang/String;III)Landroid/graphics/Bitmap;",
+                                                      text(name), jint(page), jint(size.width()), jint(size.height())));
+}
+
+QImage videoFrame(const QString& path, int size)
+{
+    const QJniObject name = QJniObject::fromString(path);
+    return toImage(QJniObject::callStaticObjectMethod(kReader, "videoFrame", "(Ljava/lang/String;I)Landroid/graphics/Bitmap;", text(name), jint(size)));
+}
+
+QImage cover(const QString& path)
+{
+    const QJniObject name = QJniObject::fromString(path);
+    const QJniObject bytes = QJniObject::callStaticObjectMethod(kReader, "cover", "(Ljava/lang/String;)[B", text(name));
+    if (!bytes.isValid()) return {};
+    QJniEnvironment env;
+    const auto array = bytes.object<jbyteArray>();
+    QByteArray data(env->GetArrayLength(array), Qt::Uninitialized);
+    env->GetByteArrayRegion(array, 0, static_cast<jsize>(data.size()), reinterpret_cast<jbyte*>(data.data()));
+    return QImage::fromData(data);
+}
+
+} // namespace AndroidMedia

@@ -26,8 +26,8 @@ struct ServerConnection {
     std::string notSaved;      // connected, but it could not be remembered: why
 };
 
-// Servers to connect to again when the app starts. Their addresses are in a file of this app, their passwords in the
-// system's keyring (through secret-tool), never in a file.
+// Servers to connect to again when the app starts. Their addresses are in a file of this app, their passwords in
+// Passwords, never in a file.
 namespace SavedServers {
 
 std::string filePath();                                            // ~/.config/ChaoticFiles/saved-servers

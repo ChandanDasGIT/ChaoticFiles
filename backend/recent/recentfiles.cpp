@@ -1,6 +1,7 @@
 #include "recent/recentfiles.h"
 
 #include "pathbar/pathbar.h"
+#include "webdav/webdav.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -60,6 +61,7 @@ namespace RecentFiles {
 
 void add(const std::string& path)
 {
+    if (WebDav::isRemote(path)) return;               // it may not be connected the next time
     std::vector<std::string> paths = readOwn();
     paths.erase(std::remove(paths.begin(), paths.end(), path), paths.end());
     paths.insert(paths.begin(), path);

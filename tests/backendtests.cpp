@@ -42,6 +42,8 @@
 #include "trash/trash.h"
 #include "undo/undostack.h"
 #include "watcher/folderwatcher.h"
+#include "webdav/davlisting.h"
+#include "webdav/webdav.h"
 
 #include <atomic>
 #include <chrono>
@@ -51,6 +53,8 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <map>
+#include <set>
 #include <string>
 #include <fcntl.h>
 #include <linux/capability.h>
@@ -1571,6 +1575,9 @@ static void testNetwork()
     const NetworkShare smb = NetworkShares::parseMountName("smb-share:server=nas,share=files");
     CHECK(smb.name == "files on nas" && smb.uri == "smb://nas/files");
     CHECK(smb.path == NetworkShares::mountsFolder() + "/smb-share:server=nas,share=files");
+    CHECK(NetworkShares::isOnServer(smb.path + "/a.pdf"));
+    CHECK(!NetworkShares::isOnServer("/home/me/a.pdf"));
+    CHECK(!NetworkShares::isOnServer(NetworkShares::mountsFolder() + "x/a.pdf"));
 
     const NetworkShare sftp = NetworkShares::parseMountName("sftp:host=server.local,port=2222,user=me");
     CHECK(sftp.name == "server.local" && sftp.uri == "sftp://me@server.local:2222/");
@@ -1596,6 +1603,179 @@ static void testNetwork()
     CHECK(NetworkShares::normalizeAddress("http://me@nas/dav") == "dav://me@nas/dav");
     CHECK(NetworkShares::normalizeAddress("davs://nas/dav") == "davs://nas/dav");
     CHECK(NetworkShares::normalizeAddress("\\\\nas\\files") == "smb://nas/files");
+}
+
+// a small WebDAV server in memory: only what the app asks for
+struct FakeServer {
+    std::map<std::string, std::string> files;                 // address without the host -> content
+    std::set<std::string> folders {"/dav"};
+    std::vector<std::string> asked;
+    bool breakUploads = false;
+
+    HttpResponse answer(const HttpRequest& request)
+    {
+        const std::string base = "https://nas.test:8443";
+        asked.push_back(request.method + " " + request.url.substr(base.size()));
+        if (request.user != "me" || request.password != "secret") return {401, "", HttpFailure::None};
+        std::string path = DavListing::unescaped(request.url.substr(base.size()));
+        while (path.size() > 1 && path.back() == '/') path.pop_back();
+        std::string to, overwrite, depth;
+        bool onlyNew = false;
+        for (const auto& [name, value] : request.headers) {
+            if (name == "Destination") to = DavListing::unescaped(value.substr(base.size()));
+            if (name == "Overwrite") overwrite = value;
+            if (name == "Depth") depth = value;
+            if (name == "If-None-Match") onlyNew = true;
+        }
+        const bool isFile = files.count(path) > 0, isFolder = folders.count(path) > 0;
+        const auto below = [](const std::string& item, const std::string& folder) { return item == folder || item.rfind(folder + "/", 0) == 0; };
+        if (request.method == "PROPFIND") {
+            if (!isFile && !isFolder) return {404, "", HttpFailure::None};
+            std::string xml = "<?xml version='1.0'?><D:multistatus xmlns:D='DAV:'>";
+            const auto add = [&](const std::string& item, bool folder, std::size_t size) {
+                xml += "<D:response><D:href>" + DavListing::escaped(item) + (folder ? "/" : "") + "</D:href><D:propstat><D:prop><D:resourcetype>"
+                     + (folder ? "<D:collection/>" : "") + "</D:resourcetype>" + (folder ? "" : "<D:getcontentlength>" + std::to_string(size) + "</D:getcontentlength>")
+                     + "<D:getlastmodified>Sun, 06 Nov 1994 08:49:37 GMT</D:getlastmodified></D:prop></D:propstat></D:response>";
+            };
+            add(path, isFolder, isFile ? files[path].size() : 0);
+            if (depth == "1") {
+                for (const std::string& folder : folders) if (folder != path && PathBar::parent(folder) == path) add(folder, true, 0);
+                for (const auto& [file, content] : files) if (PathBar::parent(file) == path) add(file, false, content.size());
+            }
+            return {207, xml + "</D:multistatus>", HttpFailure::None};
+        }
+        if (request.method == "MKCOL") {
+            if (isFile || isFolder) return {405, "", HttpFailure::None};
+            folders.insert(path);
+            return {201, "", HttpFailure::None};
+        }
+        if (request.method == "PUT") {
+            if (onlyNew && isFile) return {412, "", HttpFailure::None};
+            std::string content = request.body;
+            if (!request.uploadFile.empty()) {
+                std::ifstream in(request.uploadFile, std::ios::binary);
+                content.assign(std::istreambuf_iterator<char>(in), {});
+            }
+            if (breakUploads) {
+                files[path] = content.substr(0, content.size() / 2);
+                return {0, "", HttpFailure::Other};
+            }
+            files[path] = content;
+            return {201, "", HttpFailure::None};
+        }
+        if (!isFile && !isFolder) return {404, "", HttpFailure::None};
+        if (request.method == "GET") {
+            std::ofstream(request.downloadFile, std::ios::binary) << files[path];
+            return {200, "", HttpFailure::None};
+        }
+        if (request.method == "DELETE") {
+            std::erase_if(files, [&](const auto& file) { return below(file.first, path); });
+            std::erase_if(folders, [&](const std::string& folder) { return below(folder, path); });
+            return {204, "", HttpFailure::None};
+        }
+        if (overwrite == "F" && (files.count(to) || folders.count(to))) return {412, "", HttpFailure::None};
+        std::map<std::string, std::string> moved;
+        std::set<std::string> movedFolders;
+        for (const auto& [file, content] : files) if (below(file, path)) moved[to + file.substr(path.size())] = content;
+        for (const std::string& folder : folders) if (below(folder, path)) movedFolders.insert(to + folder.substr(path.size()));
+        if (request.method == "MOVE") {
+            std::erase_if(files, [&](const auto& file) { return below(file.first, path); });
+            std::erase_if(folders, [&](const std::string& folder) { return below(folder, path); });
+        }
+        for (const auto& [file, content] : moved) files[file] = content;
+        folders.insert(movedFolders.begin(), movedFolders.end());
+        return {201, "", HttpFailure::None};
+    }
+};
+
+static void testWebDav(const fs::path& root)
+{
+    const std::string here = (root / "dav").string(), there = "/webdav/nas.test:8443/dav";
+    fs::create_directories(here + "/pics/deep");
+    const auto write = [](const std::string& path, const std::string& text) { std::ofstream(path, std::ios::binary) << text; };
+    const auto read = [](const std::string& path) { std::ifstream in(path, std::ios::binary); return std::string(std::istreambuf_iterator<char>(in), {}); };
+    write(here + "/pics/a b#1.txt", "one");
+    write(here + "/pics/deep/c.txt", "three");
+    const std::string oldCache = std::getenv("XDG_CACHE_HOME") ? std::getenv("XDG_CACHE_HOME") : "";
+    setenv("XDG_CACHE_HOME", (root / "davcache").string().c_str(), 1);
+
+    FakeServer server;
+    WebDav::setTransport([&server](const HttpRequest& request) { return server.answer(request); });
+    CHECK(!WebDav::isRemote(there));
+    CHECK(!WebDav::connect("smb://nas/x", "me", "secret", {}).ok);
+    CHECK(WebDav::connect("davs://nas.test:8443/dav", "me", "wrong", {}).error == "The user name or the password is wrong.");
+    CHECK(WebDav::connect("davs://nas.test:8443/nothing", "me", "secret", {}).error == "This folder is not on the server.");
+    CHECK(WebDav::connect("davs://nas.test:8443/dav/", "me", "secret", {}).ok);
+    CHECK(WebDav::isRoot(there) && WebDav::isRemote(there + "/x") && !WebDav::isRemote(there + "x"));
+    CHECK(PathBar::isTop(there) && PathBar::tabTitle(there) == "nas.test");
+
+    // names that could lead out of the folder are left out, and the folder itself is not in it
+    const auto listed = DavListing::entries("<d:multistatus><d:response><d:href>http://h/p/dav/</d:href></d:response>"
+        "<d:response><d:href>/p/dav/..</d:href></d:response><d:response><d:href>/p/dav/%2e%2e%2fevil</d:href></d:response>"
+        "<d:response><d:href>/p/dav/R&amp;D%20caf%C3%A9.pdf</d:href><d:getcontentlength>7</d:getcontentlength></d:response></d:multistatus>", there);
+    CHECK(listed.size() == 1 && listed[0].name == "R&D café.pdf" && listed[0].size == 7 && listed[0].path == there + "/R&D café.pdf");
+
+    // up, with a folder in a folder
+    TransferResult result = Transfer(TransferKind::Copy, {here + "/pics"}, there, {}).run();
+    CHECK(result.errors.empty() && result.done.size() == 1);
+    CHECK(server.files["/dav/pics/a b#1.txt"] == "one" && server.files["/dav/pics/deep/c.txt"] == "three");
+    CHECK(std::none_of(server.asked.begin(), server.asked.end(), [](const std::string& line) { return line.rfind("MOVE", 0) == 0; }));
+    CHECK(listDirectory(there + "/pics", {}).entries.size() == 2);
+
+    // down again
+    fs::create_directories(here + "/back");
+    result = Transfer(TransferKind::Copy, {there + "/pics"}, here + "/back", {}).run();
+    CHECK(result.errors.empty() && read(here + "/back/pics/a b#1.txt") == "one" && read(here + "/back/pics/deep/c.txt") == "three");
+    CHECK(fs::directory_iterator(here + "/back/pics") != fs::directory_iterator() && !fs::exists(here + "/back/pics/.a b#1.txt.part-" + std::to_string(getpid())));
+
+    // a name that is taken: keep both, then replace, and a replacement that breaks off leaves the old file
+    write(here + "/n.txt", "new");
+    server.files["/dav/n.txt"] = "old";
+    Transfer::Events keep, replace;
+    keep.conflict = [](const auto&, const auto&) { return ConflictAnswer {ConflictChoice::KeepBoth, false}; };
+    replace.conflict = [](const auto&, const auto&) { return ConflictAnswer {ConflictChoice::Overwrite, false}; };
+    CHECK(Transfer(TransferKind::Copy, {here + "/n.txt"}, there, keep).run().errors.empty());
+    CHECK(server.files["/dav/n.txt"] == "old" && server.files["/dav/n (2).txt"] == "new");
+    server.breakUploads = true;
+    CHECK(Transfer(TransferKind::Move, {here + "/n.txt"}, there, replace).run().errors.size() == 1);
+    CHECK(server.files["/dav/n.txt"] == "old" && fs::exists(here + "/n.txt"));
+    CHECK(!Transfer(TransferKind::Move, {here + "/pics"}, there + "/pics/deep", {}).run().errors.empty() && fs::exists(here + "/pics/deep/c.txt"));
+    server.breakUploads = false;
+    const auto parts = std::count_if(server.files.begin(), server.files.end(), [](const auto& file) { return file.first.find(".part-") != std::string::npos; });
+    CHECK(parts == 0);
+    CHECK(Transfer(TransferKind::Move, {here + "/n.txt"}, there, replace).run().errors.empty());
+    CHECK(server.files["/dav/n.txt"] == "new" && !fs::exists(here + "/n.txt"));
+
+    // on the server itself nothing passes through this device
+    server.asked.clear();
+    CHECK(Transfer(TransferKind::Move, {there + "/n.txt"}, there + "/pics", {}).run().errors.empty());
+    CHECK(server.files.count("/dav/pics/n.txt") == 1 && server.files.count("/dav/n.txt") == 0);
+    CHECK(std::none_of(server.asked.begin(), server.asked.end(), [](const std::string& line) { return line.rfind("GET", 0) == 0 || line.rfind("PUT", 0) == 0; }));
+
+    // moving down deletes from the server only what arrived
+    result = Transfer(TransferKind::Move, {there + "/pics"}, here, replace).run();
+    CHECK(result.errors.empty() && server.folders.count("/dav/pics") == 0 && read(here + "/pics/n.txt") == "new");
+
+    CHECK(FileOps::createFolder(there + "/f").ok && !FileOps::createFolder(there + "/f").ok);
+    CHECK(FileOps::createFile(there + "/f/e.txt").ok && !FileOps::createFile(there + "/f/e.txt").ok);
+    CHECK(FileOps::uniquePath(there + "/f/e.txt") == there + "/f/e (2).txt");
+    CHECK(FileOps::rename(there + "/f/e.txt", there + "/f/g.txt").ok && server.files.count("/dav/f/g.txt") == 1);
+    CHECK(!Trash::moveToTrash(there + "/f", nullptr).ok && server.folders.count("/dav/f") == 1);
+    std::size_t matches = 0;
+    FileSearch::run(there, "G.TX", false, 10, [&](std::vector<Entry> batch) { matches += batch.size(); }, {});
+    CHECK(matches == 1);
+
+    std::string copy;
+    WebDav::list(there + "/f");
+    CHECK(WebDav::isAtHand(here + "/pics/n.txt", copy) && copy == here + "/pics/n.txt" && !WebDav::isAtHand(there + "/f/g.txt", copy));
+    CHECK(WebDav::localCopy(there + "/f/g.txt", copy, {}, {}).ok && WebDav::isAtHand(there + "/f/g.txt", copy) && fs::exists(copy) && fs::path(copy).filename() == "g.txt");
+    WebDav::clearCopies();
+    CHECK(!fs::exists(copy));
+    CHECK(!FileOps::removeTree(there, {}).ok && FileOps::removeTree(there + "/f", {}).ok && server.folders.count("/dav/f") == 0);
+    CHECK(WebDav::disconnect("davs://nas.test:8443/dav/").ok && !WebDav::isRemote(there));
+    WebDav::setTransport({});
+    if (oldCache.empty()) unsetenv("XDG_CACHE_HOME");
+    else setenv("XDG_CACHE_HOME", oldCache.c_str(), 1);
 }
 
 static void testSavedServers(const fs::path& root)
@@ -2172,6 +2352,7 @@ int main()
     testDrives();
     testNetwork();
     testSavedServers(root);
+    testWebDav(root);
     testPdfAndMediaPreview();
     testTextPreview(root);
     testPhones();

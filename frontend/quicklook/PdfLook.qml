@@ -6,6 +6,7 @@ Item {
     id: root
 
     property alias path: file.path
+    readonly property bool loading: path !== "" && file.pages.length === 0 && file.problem === ""
 
     function scrollRows(count) { scrollBy(count * Theme.rowHeight) }
     function scrollPages(count) { scrollBy(count * (list.height + list.spacing)) }

@@ -1,6 +1,7 @@
 #include "pathbar/pathbar.h"
 
 #include "sorting/sorting.h"
+#include "webdav/webdav.h"
 
 #include <algorithm>
 #include <cctype>
@@ -76,6 +77,12 @@ std::string fileUrl(const std::string& path)
     return url;
 }
 
+std::string shareable(const std::string& path)
+{
+    const std::string address = WebDav::address(path);
+    return address.empty() ? path : address;
+}
+
 std::string homeDirectory()
 {
     if (const char* home = std::getenv("HOME"); home && *home) return normalize(home);
@@ -89,6 +96,16 @@ std::string normalize(const std::string& path)
     std::string out = std::filesystem::path(path).lexically_normal().string();
     while (out.size() > 1 && out.back() == '/') out.pop_back();
     return out.empty() ? "/" : out;
+}
+
+bool isTop(const std::string& path)
+{
+    if (WebDav::isRoot(path)) return true;
+#ifdef __ANDROID__
+    return path == homeDirectory() || parent(path) == "/storage" || path == "/";
+#else
+    return path == "/";
+#endif
 }
 
 std::string parent(const std::string& path)
@@ -111,6 +128,7 @@ std::string tabTitle(const std::string& path)
     if (path == homeDirectory()) return "Home";
     if (path == kTrashLocation) return "Trash";
     if (path == kRecentLocation) return "Recent";
+    if (WebDav::isRoot(path)) return WebDav::serverName(path);
     return baseName(path);
 }
 

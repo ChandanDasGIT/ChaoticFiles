@@ -12,6 +12,33 @@ namespace {
 const auto kGnomeFormat = QStringLiteral("x-special/gnome-copied-files");
 }
 
+#ifdef Q_OS_ANDROID
+
+ClipboardController::ClipboardController(QObject* parent) : QObject(parent) {}
+
+bool ClipboardController::canPaste() const { return !m_paths.isEmpty(); }
+
+void ClipboardController::put(const QStringList& paths, bool cutting)
+{
+    m_paths = paths;
+    m_cutting = cutting;
+    TabsController::instance()->setCutPaths(cutting ? paths : QStringList());
+    emit changed();
+}
+
+void ClipboardController::paste(const QString& destination)
+{
+    const QStringList paths = m_paths;
+    if (m_cutting) {
+        put({}, false);                               // what was cut can be pasted only once
+        OperationsController::instance()->move(paths, destination);
+    } else {
+        OperationsController::instance()->copy(paths, destination);
+    }
+}
+
+#else
+
 ClipboardController::ClipboardController(QObject* parent)
     : QObject(parent)
 {
@@ -48,16 +75,6 @@ void ClipboardController::put(const QStringList& paths, bool cutting)
     TabsController::instance()->setCutPaths(cutting ? paths : QStringList());
 }
 
-void ClipboardController::copy(const QStringList& paths)
-{
-    put(paths, false);
-}
-
-void ClipboardController::cut(const QStringList& paths)
-{
-    put(paths, true);
-}
-
 void ClipboardController::paste(const QString& destination)
 {
     const QMimeData* data = QGuiApplication::clipboard()->mimeData();
@@ -73,4 +90,16 @@ void ClipboardController::paste(const QString& destination)
     } else {
         OperationsController::instance()->copy(paths, destination);
     }
+}
+
+#endif
+
+void ClipboardController::copy(const QStringList& paths)
+{
+    put(paths, false);
+}
+
+void ClipboardController::cut(const QStringList& paths)
+{
+    put(paths, true);
 }

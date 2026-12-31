@@ -99,6 +99,8 @@ PlacesController::PlacesController(QObject* parent)
     connectSavedShares();
 }
 
+QString PlacesController::exampleAddress() const { return QString::fromStdString(NetworkShares::exampleAddress()); }
+
 QVariantList PlacesController::bookmarks() const
 {
     QVariantList list;

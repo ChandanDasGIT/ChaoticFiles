@@ -1,6 +1,8 @@
 #include "fileops/fileops.h"
 
+#include "format/format.h"
 #include "pathbar/pathbar.h"
+#include "webdav/webdav.h"
 
 #include <cerrno>
 #include <cstring>
@@ -87,12 +89,14 @@ namespace FileOps {
 
 Outcome createFolder(const std::string& path)
 {
+    if (WebDav::isRemote(path)) return WebDav::createFolder(path);
     if (mkdir(path.c_str(), 0777) != 0) return failure(path, errno);
     return {};
 }
 
 Outcome createFile(const std::string& path)
 {
+    if (WebDav::isRemote(path)) return WebDav::createFile(path);
     const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
     if (fd < 0) return failure(path, errno);
     close(fd);
@@ -108,6 +112,7 @@ Outcome createLink(const std::string& target, const std::string& linkPath)
 Outcome rename(const std::string& from, const std::string& to)
 {
     if (from == to) return {};
+    if (WebDav::isRemote(from)) return WebDav::move(from, to);
     // renameat2 with NOREPLACE: a plain rename would silently overwrite
     if (::renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) != 0) {
         if (errno != EINVAL) return failure(errno == EEXIST ? to : from, errno);
@@ -125,8 +130,13 @@ bool alreadyIn(const std::string& path, const std::string& folder)
 
 std::string uniquePath(const std::string& path)
 {
-    struct stat info {};
-    if (lstat(path.c_str(), &info) != 0) return path;
+    const auto isFree = [](const std::string& candidate) {
+        struct stat info {};
+        if (!WebDav::isRemote(candidate)) return lstat(candidate.c_str(), &info) != 0;
+        bool found = false;
+        return !WebDav::exists(candidate, found).ok || !found;
+    };
+    if (isFree(path)) return path;
 
     const std::string folder = PathBar::parent(path), name = PathBar::baseName(path);
     auto dot = name.find('.', 1);                       // "a.tar.gz" keeps ".tar.gz" together
@@ -136,7 +146,7 @@ std::string uniquePath(const std::string& path)
 
     for (int number = 2;; ++number) {
         const std::string candidate = prefix + stem + " (" + std::to_string(number) + ")" + extension;
-        if (lstat(candidate.c_str(), &info) != 0) return candidate;
+        if (isFree(candidate)) return candidate;
     }
 }
 
@@ -153,7 +163,7 @@ std::string nameProblem(const std::string& name)
 bool isProtected(const std::string& path)
 {
     const std::string clean = PathBar::normalize(path);
-    if (clean == "/" || PathBar::parent(clean) == "/") return true;
+    if (PathBar::isTop(clean) || PathBar::parent(clean) == "/") return true;
     const std::string home = PathBar::homeDirectory();
     return clean == home || home.rfind(clean + "/", 0) == 0;
 }
@@ -161,6 +171,7 @@ bool isProtected(const std::string& path)
 Outcome removeTree(const std::string& path, const std::function<bool()>& cancelled)
 {
     if (isProtected(path)) return {false, "\"" + path + "\" is a system folder and can't be deleted."};
+    if (WebDav::isRemote(path)) return WebDav::remove(path, cancelled);
 
     struct stat info {};
     if (lstat(path.c_str(), &info) != 0) return failure(path, errno);
@@ -179,8 +190,24 @@ Outcome removeTree(const std::string& path, const std::function<bool()>& cancell
 
 bool onSameDevice(const std::string& a, const std::string& b)
 {
+    if (WebDav::isRemote(a) || WebDav::isRemote(b)) return WebDav::sameServer(a, b);
     struct stat first {}, second {};
     return stat(a.c_str(), &first) == 0 && stat(b.c_str(), &second) == 0 && first.st_dev == second.st_dev;
+}
+
+std::string describe(const std::string& path)
+{
+    Entry entry;
+    struct stat info {};
+    if (WebDav::known(path, entry)) {
+        info.st_mode = entry.isDirectory() ? S_IFDIR : S_IFREG;
+        info.st_size = static_cast<off_t>(entry.size);
+        info.st_mtime = entry.modified;
+    } else if (lstat(path.c_str(), &info) != 0) {
+        return {};
+    }
+    return (S_ISDIR(info.st_mode) ? "Folder" : Format::size(static_cast<std::uint64_t>(info.st_size)))
+         + ", modified " + Format::date(info.st_mtime);
 }
 
 } // namespace FileOps

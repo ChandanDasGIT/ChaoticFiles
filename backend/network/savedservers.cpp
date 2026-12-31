@@ -1,7 +1,7 @@
 #include "network/savedservers.h"
 
+#include "network/passwords.h"
 #include "pathbar/pathbar.h"
-#include "process/process.h"
 
 #include <algorithm>
 #include <cctype>
@@ -77,14 +77,6 @@ bool write(const std::vector<SavedServer>& servers)
     return !error;
 }
 
-std::vector<std::string> keyringCommand(const std::string& action, const std::string& address)
-{
-    std::vector<std::string> command {"secret-tool", action};
-    if (action == "store") command.push_back("--label=ChaoticFiles: " + SavedServers::nameOf(address));
-    command.insert(command.end(), {"application", "ChaoticFiles", "server", address});
-    return command;
-}
-
 std::string pathOf(const std::string& address)
 {
     for (const NetworkShare& share : NetworkShares::list())
@@ -119,14 +111,7 @@ Outcome remember(const SavedServer& server, const std::string& password)
 {
     if ((server.address + server.user).find_first_of("\t\n") != std::string::npos)
         return {false, "The address or the user name has a character that cannot be saved."};
-    if (!password.empty()) {
-        if (Process::findProgram("secret-tool").empty())
-            return {false, "secret-tool is not installed, so the password cannot be saved."};
-        const auto result = Process::run(keyringCommand("store", server.address), {}, password);
-        if (result.exitCode != 0) return {false, "The keyring did not save the password. " + result.errors};
-    } else if (!Process::findProgram("secret-tool").empty()) {
-        Process::run(keyringCommand("clear", server.address));          // one from before
-    }
+    if (const Outcome saved = Passwords::save(server.address, nameOf(server.address), password); !saved.ok) return saved;
 
     std::vector<SavedServer> servers = list();
     const auto same = std::find_if(servers.begin(), servers.end(), [&](const SavedServer& other) { return other.address == server.address; });
@@ -141,10 +126,7 @@ Outcome forget(const std::string& address)
     std::vector<SavedServer> servers = list();
     std::erase_if(servers, [&](const SavedServer& server) { return server.address == address; });
     if (!write(servers)) return {false, "The list of servers could not be written."};
-    if (Process::findProgram("secret-tool").empty()) return {};
-    Process::run(keyringCommand("clear", address));
-    if (!Process::run(keyringCommand("lookup", address)).output.empty())
-        return {false, "The server is forgotten, but its password is still in the keyring."};
+    if (!Passwords::clear(address)) return {false, "The server is forgotten, but its password is still in the keyring."};
     return {};
 }
 
@@ -165,10 +147,7 @@ ServerConnection connectSaved(const std::string& address, const std::function<bo
     const std::vector<SavedServer> servers = list();
     const auto server = std::find_if(servers.begin(), servers.end(), [&](const SavedServer& other) { return other.address == address; });
     if (server == servers.end()) return {{false, "This server is no longer remembered."}, {}, {}};
-    std::string password;
-    if (!Process::findProgram("secret-tool").empty())
-        password = Process::run(keyringCommand("lookup", address), cancelled).output;
-    return connect(address, server->user, password, false, cancelled);
+    return connect(address, server->user, Passwords::load(address, cancelled), false, cancelled);
 }
 
 std::string connectAll(const std::function<bool()>& cancelled)

@@ -31,6 +31,8 @@ bool isProtected(const std::string& path);
 // Deletes for good. Links are removed, never followed, and it refuses to cross into another mounted filesystem.
 Outcome removeTree(const std::string& path, const std::function<bool()>& cancelled);
 
+std::string describe(const std::string& path);      // "2.1 MiB, modified 2026-01-31 10:20", empty if it is gone
+
 bool onSameDevice(const std::string& a, const std::string& b);
 
 } // namespace FileOps

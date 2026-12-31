@@ -29,8 +29,10 @@ class FolderSession : public QObject {
     Q_PROPERTY(bool isTrash READ isTrash NOTIFY locationChanged)
     Q_PROPERTY(bool isSearching READ isSearching NOTIFY stateChanged)
     Q_PROPERTY(int headerKind READ headerKind NOTIFY stateChanged)         // 0 normal, 1 the Trash, 2 shows each item's folder
+    Q_PROPERTY(bool canSearchInside READ canSearchInside NOTIFY locationChanged)
     Q_PROPERTY(bool canWrite READ canWrite NOTIFY locationChanged)         // whether new items can be put here
     Q_PROPERTY(bool loading READ loading NOTIFY stateChanged)
+    Q_PROPERTY(bool changingFolder READ changingFolder NOTIFY stateChanged)     // its rows are not here yet, and those of the folder before are gone
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
     Q_PROPERTY(int itemCount READ itemCount NOTIFY stateChanged)
     Q_PROPERTY(QString itemsText READ itemsText NOTIFY stateChanged)
@@ -56,10 +58,12 @@ public:
     bool canGoForward() const { return m_tab->history.canGoForward(); }
     bool canGoUp() const;
     bool isTrash() const;
+    bool canSearchInside() const;
     bool canWrite() const;
     bool isSearching() const { return m_searching; }
     int headerKind() const;
     bool loading() const { return m_loading; }
+    bool changingFolder() const { return m_loading && m_shownPath != m_tab->history.current(); }
     QString error() const { return m_error; }
     int itemCount() const { return m_tab->view.count(); }
     QString itemsText() const;
@@ -68,7 +72,7 @@ public:
     QString selectionText() const;
     int currentRow() const { return m_tab->view.currentRow(); }
     QString currentPath() const;
-    QVariantMap currentItem() const;
+    QVariantMap currentItem() const { return itemAt(currentRow()); }
     int sortKey() const { return static_cast<int>(m_tab->view.sort().key); }
     bool sortAscending() const { return m_tab->view.sort().ascending; }
     int viewMode() const { return static_cast<int>(m_view.mode); }
@@ -88,7 +92,8 @@ public:
     Q_INVOKABLE void refreshAndSelect(const QString& name);
     void showItem(const QString& folder, const QString& name);   // goes there and selects it, if it is shown
 
-    Q_INVOKABLE void openRow(int row);                       // double click or Enter
+    Q_INVOKABLE void openRow(int row);
+    Q_INVOKABLE void rememberOpened(int row);          // for Recent, when it is opened in another way                       // double click or Enter
     Q_INVOKABLE void openCurrent();
     Q_INVOKABLE void click(int row, int modifiers);
     Q_INVOKABLE void contextClick(int row);                  // keeps a selection the row is part of
@@ -97,6 +102,7 @@ public:
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void typeAhead(const QString& text);
+    Q_INVOKABLE QVariantMap sameKindItem(int step) const;    // the file stepToSameKind would go to, as in currentItem; empty if none
     Q_INVOKABLE bool stepToSameKind(int step);               // selects the next (+1) or previous (-1) file quick look shows the same way; false if none
     Q_INVOKABLE void sortBy(int key);                        // the same column again flips the order
     Q_INVOKABLE void setViewMode(int mode);                  // these three are remembered for this folder
@@ -123,6 +129,7 @@ signals:
     void chooseApp(const QString& path);   // no app opens this file: ask which one should
 
 private:
+    QVariantMap itemAt(int row) const;
     void load(const std::string& focusName);
     void finishLoad(const std::shared_ptr<ListResult>& result, quint64 generation, const std::string& focusName);
     void folderChanged();

@@ -9,6 +9,7 @@
 #include "mounts/mounts.h"
 #include "pathbar/pathbar.h"
 #include "permissions/permissions.h"
+#include "webdav/webdav.h"
 #include "xattrs/xattrs.h"
 
 #include <algorithm>
@@ -293,8 +294,31 @@ PropertySection linkSection(const std::string& path)
 
 namespace Properties {
 
+// all that a server tells
+static std::vector<PropertySection> collectRemote(const std::vector<std::string>& paths)
+{
+    Rows rows;
+    std::uint64_t size = 0;
+    Entry entry;
+    for (const std::string& path : paths)
+        if (WebDav::known(path, entry)) size += entry.size;
+    if (paths.size() == 1) {
+        const bool known = WebDav::known(paths.front(), entry);
+        rows.push_back({"Name", PathBar::tabTitle(paths.front())});
+        rows.push_back({"Address", WebDav::address(paths.front())});
+        if (known) rows.push_back({"Type", entry.typeName});
+        if (known && entry.modified > 0) rows.push_back({"Modified", Format::date(entry.modified)});
+        if (known && !entry.isDirectory()) rows.push_back({"Size", Format::exactSize(size)});
+    } else {
+        rows.push_back({"Items", std::to_string(paths.size())});
+        rows.push_back({"Size of the files", Format::exactSize(size)});
+    }
+    return {{"General", std::move(rows)}};
+}
+
 std::vector<PropertySection> collect(const std::string& path)
 {
+    if (WebDav::isRemote(path)) return collectRemote({path});
     const auto st = readStat(path);
     if (!st) return {{"General", {{"Error", std::string("Can't read this item: ") + std::strerror(errno)}}}};
 
@@ -345,6 +369,7 @@ void addContent(std::vector<PropertySection>& sections, const std::vector<Proper
 
 std::vector<PropertySection> collectSelection(const std::vector<std::string>& paths)
 {
+    if (!paths.empty() && WebDav::isRemote(paths.front())) return collectRemote(paths);
     std::uint64_t files = 0, folders = 0, links = 0, others = 0, size = 0, disk = 0;
     std::set<std::string> owners, groups, modes, parents, types;
     for (const std::string& path : paths) {

@@ -57,6 +57,7 @@ DialogFrame {
             verticalAlignment: TextInput.AlignVCenter
             clip: true
             selectByMouse: true
+            inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
             font.pixelSize: Theme.fontSize
             color: Theme.text
             selectionColor: Theme.selectionBg
@@ -93,7 +94,7 @@ DialogFrame {
             font.weight: Font.DemiBold
             color: Theme.text
         }
-        Field { id: address; hint: "smb://nas/share or sftp://user@server"; next: user.input }
+        Field { id: address; hint: PlacesController.exampleAddress; next: user.input }
         Field { id: user; hint: "User name (optional)"; next: password.input }
         Field { id: password; hint: "Password (optional)"; echoMode: TextInput.Password; next: remember }
         CheckRow {

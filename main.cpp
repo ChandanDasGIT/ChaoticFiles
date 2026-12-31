@@ -1,4 +1,9 @@
+#include <QtGlobal>
+#ifdef Q_OS_ANDROID
+#include <QGuiApplication>
+#else
 #include <QApplication>
+#endif
 #include <QFileInfo>
 #include <QQmlApplicationEngine>
 #include <QStandardPaths>
@@ -6,10 +11,18 @@
 
 #include "wrapper/appsWrap/appiconprovider.h"
 #include "wrapper/previewWrap/previewimageprovider.h"
-#include "wrapper/tabsWrap/filemanagerservice.h"
 #include "wrapper/tabsWrap/tabscontroller.h"
 #include "wrapper/thumbnailsWrap/thumbnailprovider.h"
 #include "wrapper/updateWrap/updatecontroller.h"
+#ifdef Q_OS_ANDROID
+#include "backend/network/passwords.h"
+#include "backend/webdav/webdav.h"
+#include "wrapper/androidWrap/httpcarrier.h"
+#include "wrapper/androidWrap/passwordvault.h"
+#include "wrapper/androidWrap/storageaccess.h"
+#else
+#include "wrapper/tabsWrap/filemanagerservice.h"
+#endif
 
 #ifdef CHAOTICFILES_TEST_DRIVER
 #include "tests/update/testdriver.h"
@@ -28,10 +41,18 @@ static void restoreLibraryPath()
 
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_ANDROID
+    StorageAccess::prepareEnvironment();
+    Passwords::setStore(passwordVault());
+    WebDav::clearCopies();
+    QGuiApplication app(argc, argv);
+    WebDav::setTransport(HttpCarrier::transport());
+#else
     restoreLibraryPath();
     UpdateController::readEnvironment();
 
     QApplication app(argc, argv);           // not QGuiApplication: the menus are QMenus (Qt Widgets)
+#endif
     QCoreApplication::setOrganizationName("ChaoticFiles");
     QCoreApplication::setApplicationName("ChaoticFiles");
     QCoreApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
@@ -51,7 +72,9 @@ int main(int argc, char *argv[])
         folders << QFileInfo(args.at(i)).absoluteFilePath();                     // relative names count from the current folder
     }
     TabsController::instance()->start(folders, currentTab);
+#ifndef Q_OS_ANDROID
     new FileManagerService(startedByDBus, &app);
+#endif
 
     QQmlApplicationEngine engine;
     QObject::connect(
@@ -63,6 +86,9 @@ int main(int argc, char *argv[])
     engine.addImageProvider("thumb", new ThumbnailProvider);
     engine.addImageProvider("preview", new PreviewImageProvider);
     engine.addImageProvider("appicon", new AppIconProvider);
+#ifdef Q_OS_ANDROID
+    engine.loadFromModule("ChaoticFiles", "PhoneMain");
+#else
     engine.loadFromModule("ChaoticFiles", "Main");
 
     // An update only counts once the app has really been running. Closing it straight away counts too.
@@ -74,7 +100,11 @@ int main(int argc, char *argv[])
     TestDriver driver(&engine);
 #endif
 
-    const int code = QApplication::exec();
+#endif
+
+    const int code = QCoreApplication::exec();
+#ifndef Q_OS_ANDROID
     UpdateController::instance()->reportExited();
+#endif
     return code;
 }

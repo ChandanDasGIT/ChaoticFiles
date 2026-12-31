@@ -2,14 +2,20 @@
 
 #include "pathbar/pathbar.h"
 #include "process/process.h"
+#include "webdav/webdav.h"
 
 #include <algorithm>
 #include <cctype>
 
 namespace {
 
+#ifdef __ANDROID__      // what its own tar and unzip read
+const char* const kTarExtensions[] = {".tar.gz", ".tgz", ".tar"};
+const char* const kOtherExtensions[] = {".zip", ".jar"};
+#else
 const char* const kTarExtensions[] = {".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz", ".txz", ".tbz2", ".tar"};
 const char* const kOtherExtensions[] = {".zip", ".7z", ".rar", ".jar"};
+#endif
 
 std::string lowered(std::string text)
 {
@@ -48,6 +54,7 @@ namespace Archiver {
 
 bool isArchive(const std::string& name)
 {
+    if (WebDav::isRemote(name)) return false;               // it would have to be on the disk
     const std::string lower = lowered(name);
     return isTar(lower) || std::any_of(std::begin(kOtherExtensions), std::end(kOtherExtensions),
                                        [&lower](const char* ext) { return endsWith(lower, ext); });

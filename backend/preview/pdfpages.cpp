@@ -9,6 +9,9 @@
 
 namespace PdfPages {
 
+PdfFile locked() { return {{}, "This PDF needs a password."}; }
+PdfFile unreadable() { return {{}, "This PDF cannot be read."}; }
+
 std::vector<PdfPage> parse(const std::string& pdfinfoOutput)
 {
     std::vector<PdfPage> pages;
@@ -31,10 +34,9 @@ PdfFile read(const std::string& path, const std::function<bool()>& cancelled)
     if (Process::findProgram("pdfinfo").empty() || Process::findProgram("pdftoppm").empty())
         return {{}, "PDF files need pdfinfo and pdftoppm (poppler), which are not installed."};
     const auto result = Process::run({"pdfinfo", "-f", "1", "-l", "-1", "--", path}, cancelled);
-    if (result.errors.find("Incorrect password") != std::string::npos) return {{}, "This PDF needs a password."};
+    if (result.errors.find("Incorrect password") != std::string::npos) return locked();
     PdfFile file {parse(result.output), {}};
-    if (file.pages.empty()) file.problem = "This PDF cannot be read.";
-    return file;
+    return file.pages.empty() ? unreadable() : file;
 }
 
 std::string picture(const std::string& path, int page, int width, int height, const std::function<bool()>& cancelled)

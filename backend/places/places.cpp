@@ -25,6 +25,7 @@ std::string unescape(const std::string& text)
     return out;
 }
 
+#ifndef __ANDROID__
 // reads ~/.config/user-dirs.dirs: XDG_MUSIC_DIR="$HOME/Music"
 std::map<std::string, std::string> readUserDirs(const std::string& home)
 {
@@ -44,9 +45,14 @@ std::map<std::string, std::string> readUserDirs(const std::string& home)
     }
     return dirs;
 }
+#endif
 
 bool isSystemMount(const std::string& path)
 {
+#ifdef __ANDROID__
+    // an SD card or a USB stick is /storage/1234-5678; everything else belongs to the system
+    return path.rfind("/storage/", 0) != 0 || path.find('/', 9) != std::string::npos || path == "/storage/emulated" || path == "/storage/self";
+#endif
     static const std::vector<std::string> system = {"/", "/boot", "/home", "/usr", "/var", "/nix", "/snap", "/opt", "/root", "/tmp", "/srv"};
     for (const std::string& dir : system)
         if (path == dir || (dir != "/" && path.rfind(dir + "/", 0) == 0)) return true;
@@ -60,7 +66,11 @@ namespace Places {
 std::vector<Place> userPlaces()
 {
     const std::string home = PathBar::homeDirectory();
+#ifdef __ANDROID__
+    const std::map<std::string, std::string> userDirs {{"XDG_DOWNLOAD_DIR", home + "/Download"}, {"XDG_VIDEOS_DIR", home + "/Movies"}};
+#else
     const auto userDirs = readUserDirs(home);
+#endif
 
     std::vector<Place> places {{"Home", home, "home"}, {"Recent", PathBar::kRecentLocation, "recent"}};
     const struct { const char* key; const char* name; const char* kind; } standard[] = {
@@ -76,7 +86,9 @@ std::vector<Place> userPlaces()
         const std::string path = PathBar::normalize(it != userDirs.end() ? it->second : home + "/" + dir.name);
         if (path != home && PathBar::isDirectory(path)) places.push_back({dir.name, path, dir.kind});
     }
+#ifndef __ANDROID__                                  // apps can't read it there
     places.push_back({"File System", "/", "root"});
+#endif
     places.push_back({"Trash", PathBar::kTrashLocation, "trash"});
     return places;
 }

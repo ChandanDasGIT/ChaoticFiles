@@ -22,6 +22,8 @@ QtObject {
     readonly property string chevronDown:   "\uf078"   // chevron-down
     readonly property string caretUp:       "\uf0d8"   // caret-up
     readonly property string caretDown:     "\uf0d7"   // caret-down
+    readonly property string bars:          "\uf0c9"   // bars
+    readonly property string moreVertical:  "\uf142"   // ellipsis-vertical
     readonly property string more:          "\uf141"   // ellipsis
 
     // ---- tabs and window ----

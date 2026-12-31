@@ -3,6 +3,9 @@
 #include "albumart/albumart.h"
 #include "pathbar/pathbar.h"
 #include "thumbnails/thumbnails.h"
+#ifdef Q_OS_ANDROID
+#include "androidmedia.h"
+#endif
 
 #include <QBuffer>
 #include <QFile>
@@ -81,12 +84,24 @@ QImage makeThumbnail(const QString& kind, const QString& path, const std::atomic
         if (!tryProgram) return image;
     }
 
+#ifdef Q_OS_ANDROID
+    Q_UNUSED(cancelled)
+    if (kind == QLatin1String("video")) return AndroidMedia::videoFrame(path, kCacheSize);
+    if (kind == QLatin1String("pdf")) {
+        const PdfFile file = AndroidMedia::pdf(path);
+        return file.pages.empty() ? QImage() : AndroidMedia::pdfPage(path, 1, QSizeF(file.pages[0].width, file.pages[0].height)
+                                                                                  .scaled(kCacheSize, kCacheSize, Qt::KeepAspectRatio).toSize());
+    }
+    const QImage cover = AndroidMedia::cover(path);
+    return cover.isNull() ? cover : cover.scaled(kCacheSize, kCacheSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+#else
     QTemporaryDir folder;
     if (!folder.isValid()) return {};
     const QString output = folder.filePath(QStringLiteral("thumbnail.png"));
     const bool made = Thumbnails::generate(path.toStdString(), kind.toStdString(), output.toStdString(), kCacheSize,
                                            [&cancelled] { return cancelled.load(); });
     return made ? QImage(output) : QImage();
+#endif
 }
 
 class ThumbnailResponse : public QQuickImageResponse, public QRunnable {

@@ -1,6 +1,7 @@
 #include "search/filesearch.h"
 
 #include "filetype/filetype.h"
+#include "webdav/webdav.h"
 
 #include <algorithm>
 #include <cctype>
@@ -120,6 +121,26 @@ struct Walker {
     }
 };
 
+// one folder at a time, as many servers refuse to list everything at once
+void searchServer(const std::string& root, const std::string& query, bool showHidden, std::size_t limit,
+                  const std::function<void(std::vector<Entry>)>& batch, const std::function<bool()>& cancelled)
+{
+    std::vector<std::string> folders {root};
+    std::size_t found = 0;
+    for (std::size_t i = 0; i < folders.size() && found < limit && !(cancelled && cancelled()); ++i) {
+        std::vector<Entry> matches;
+        for (Entry& entry : WebDav::list(folders[i], cancelled).entries) {
+            if (entry.hidden && !showHidden) continue;
+            if (entry.isDirectory()) folders.push_back(entry.path);
+            if (!FileSearch::nameMatches(entry.name, query) || found == limit) continue;
+            entry.location = WebDav::address(folders[i]);
+            matches.push_back(std::move(entry));
+            ++found;
+        }
+        if (!matches.empty()) batch(std::move(matches));
+    }
+}
+
 } // namespace
 
 namespace FileSearch {
@@ -133,6 +154,7 @@ bool nameMatches(const std::string& name, const std::string& query)
 void run(const std::string& root, const std::string& query, bool showHidden, std::size_t limit,
          const std::function<void(std::vector<Entry>)>& batch, const std::function<bool()>& cancelled)
 {
+    if (WebDav::isRemote(root) && !query.empty()) return searchServer(root, query, showHidden, limit, batch, cancelled);
     struct stat info {};
     if (stat(root.c_str(), &info) != 0 || query.empty()) return;
     Walker walker {query, false, root, showHidden, limit, batch, cancelled, info.st_dev, 0, {}, std::chrono::steady_clock::now()};

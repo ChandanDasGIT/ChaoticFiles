@@ -7,6 +7,8 @@ QtObject {
     readonly property int mode: SettingsController.themeMode
     readonly property bool isDark: mode === 1 || (mode === 0 && SettingsController.systemDark)
 
+    readonly property bool phone: Qt.platform.os === "android"      // fingers need larger targets
+
     // ---- surfaces ----
     readonly property color windowBg:     isDark ? "#191919" : "#ffffff"   // the file list
     readonly property color tabBarBg:     isDark ? "#0f0f0f" : "#e4e7ec"   // the strip behind the tabs
@@ -100,9 +102,9 @@ QtObject {
     // ---- fonts ----
     readonly property string fontFamily: Qt.application.font.family
     readonly property string monoFontFamily: "monospace"
-    readonly property int fontSize:      13
-    readonly property int smallFontSize: 12
-    readonly property int iconSize:      14
+    readonly property int fontSize:      phone ? 15 : 13
+    readonly property int smallFontSize: phone ? 13 : 12
+    readonly property int iconSize:      phone ? 17 : 14
 
     // ---- tab bar ----
     readonly property int tabBarHeight:  42
@@ -121,9 +123,9 @@ QtObject {
     // ---- toolbar and address bar ----
     readonly property int toolbarHeight:   44
     readonly property int toolbarMargin:   8
-    readonly property int toolbarButtonSize: 32
+    readonly property int toolbarButtonSize: phone ? 44 : 32
     readonly property int controlRadius:   6
-    readonly property int addressHeight:   32
+    readonly property int addressHeight:   phone ? 44 : 32
     readonly property int segmentPadding:  7
     readonly property int segmentArrowWidth: 18
     readonly property int popupRowHeight:  30
@@ -184,6 +186,30 @@ QtObject {
     readonly property int quickLookIdleMs: 3000     // how long the mouse rests before the controls of a video hide
     readonly property int quickLookIconSize: 48     // the picture icon shown while a big image loads
 
+    // ---- the blue line while something loads, and the slide from file to file ----
+    readonly property int loadingLineHeight: 3
+    readonly property real loadingLineTrack: 0.25  // how strong the line is where it is not filled
+    readonly property real loadingLinePiece: 0.3   // the piece that runs along, as a part of the width
+    readonly property int loadingLineRunMs: 900
+    readonly property int slideMs:          200
+
+    // ---- the phone's screens ----
+    readonly property int phoneBarHeight:   56
+    readonly property int phoneRowHeight:   64
+    readonly property int phonePadding:     16
+    readonly property int phoneButtonHeight: 48
+    readonly property int phoneTitleSize:   18
+    readonly property int phoneFontSize:    16
+    readonly property int phoneSmallFontSize: 13
+    readonly property int phoneIconSize:    18
+    readonly property int phoneFileIconSize: 24
+    readonly property int phoneIconWidth:   40
+    readonly property int phonePictureSize: 40
+    readonly property int phoneMenuWidth:   270
+    readonly property int phoneSidebarWidth: 300
+    readonly property real phoneEndDrag:    0.25    // how much of the finger's way a file goes when there is none after it
+    readonly property int phoneSwipe:       60      // how far a finger goes sideways to change files
+
     // ---- preview panel ----
     readonly property int previewWidth:     300
     readonly property int previewPadding:   14
@@ -211,13 +237,13 @@ QtObject {
 
     // ---- dialogs ----
     readonly property int dialogPadding:    18
-    readonly property int dialogMargin:     24
+    readonly property int dialogMargin:     phone ? 16 : 24
     readonly property int dialogRadius:     10
     readonly property int dialogTitleSize:  16
     readonly property int dialogWidth:      420
-    readonly property int dialogButtonHeight: 32
-    readonly property int dialogButtonMinWidth: 88
-    readonly property int dialogButtonPadding: 14
+    readonly property int dialogButtonHeight: phone ? 44 : 32
+    readonly property int dialogButtonMinWidth: phone ? 56 : 88
+    readonly property int dialogButtonPadding: phone ? 11 : 14
     readonly property int dialogProblemLines: 3      // room kept for an error
     readonly property int progressHeight:   6
 
@@ -226,9 +252,9 @@ QtObject {
     readonly property int appIconSize:      20
     readonly property int appSearchHeight:  32
     readonly property int defaultAppBoxWidth: 250
-    readonly property int checkBoxSize:     16
+    readonly property int checkBoxSize:     phone ? 22 : 16
     readonly property int operationsWidth:  340
-    readonly property int operationHeight:  68
+    readonly property int operationHeight:  phone ? 76 : 68
     readonly property real cutOpacity:      0.5
     readonly property int dragPreviewHeight: 34
     readonly property int dragPreviewPadding: 12
@@ -254,10 +280,10 @@ QtObject {
     // ---- properties ----
     readonly property int propertiesWidth:  700
     readonly property int propertiesHeight: 600
-    readonly property int propertyLabelWidth: 170
+    readonly property int propertyLabelWidth: phone ? 110 : 170
     readonly property int propertyRowPadding: 10
     readonly property int propertyCopySize: 24
-    readonly property int propertyTabHeight: 28
+    readonly property int propertyTabHeight: phone ? 40 : 28
     readonly property int propertyTabPadding: 12
 
     // ---- window ----

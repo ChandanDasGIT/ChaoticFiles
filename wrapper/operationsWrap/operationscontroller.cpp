@@ -10,7 +10,6 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QJSEngine>
-#include <sys/stat.h>
 
 namespace {
 
@@ -27,14 +26,6 @@ std::vector<std::string> toStd(const QStringList& list)
 QString countText(const QString& verb, qsizetype count)
 {
     return count == 1 ? QStringLiteral("%1 1 item").arg(verb) : QStringLiteral("%1 %2 items").arg(verb).arg(count);
-}
-
-QString describeFile(const std::string& path)
-{
-    struct stat info {};
-    if (lstat(path.c_str(), &info) != 0) return {};
-    return QStringLiteral("%1, modified %2").arg(qs(S_ISDIR(info.st_mode) ? "Folder" : Format::size(static_cast<std::uint64_t>(info.st_size))),
-                                                 qs(Format::date(info.st_mtime)));
 }
 
 } // namespace
@@ -74,7 +65,7 @@ QVariant OperationsController::data(const QModelIndex& index, int role) const
     case DetailRole: return op.detail;
     case ProgressRole: return op.progress;
     case PausedRole: return op.paused;
-    case CanPauseRole: return op.transfer != nullptr;
+    case CanPauseRole: return op.transfer && op.transfer->canPause();
     default: return {};
     }
 }
@@ -174,12 +165,12 @@ QString OperationsController::conflictName() const
 
 QString OperationsController::conflictSource() const
 {
-    return m_conflicts.isEmpty() ? QString() : describeFile(m_conflicts.first().source);
+    return m_conflicts.isEmpty() ? QString() : qs(FileOps::describe(m_conflicts.first().source));
 }
 
 QString OperationsController::conflictTarget() const
 {
-    return m_conflicts.isEmpty() ? QString() : describeFile(m_conflicts.first().target);
+    return m_conflicts.isEmpty() ? QString() : qs(FileOps::describe(m_conflicts.first().target));
 }
 
 void OperationsController::showConflict(int id, const std::string& source, const std::string& target,

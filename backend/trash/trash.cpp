@@ -2,6 +2,7 @@
 
 #include "mounts/mounts.h"
 #include "pathbar/pathbar.h"
+#include "webdav/webdav.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -21,6 +22,9 @@ namespace {
 
 std::string trashDirectory()
 {
+#ifdef __ANDROID__
+    return PathBar::homeDirectory() + "/.ChaoticFilesTrash";      // beside the files, so nothing has to be copied
+#endif
     const char* data = std::getenv("XDG_DATA_HOME");
     const std::string base = data && *data ? data : PathBar::homeDirectory() + "/.local/share";
     return PathBar::normalize(base + "/Trash");
@@ -190,7 +194,11 @@ int trashInto(const std::string& trash, const std::string& path, const std::stri
     }
 
     const std::string target = trash + "/files/" + name;
-    if (::renameat2(AT_FDCWD, path.c_str(), AT_FDCWD, target.c_str(), RENAME_NOREPLACE) != 0) {
+    int status = ::renameat2(AT_FDCWD, path.c_str(), AT_FDCWD, target.c_str(), RENAME_NOREPLACE);
+    struct stat present {};
+    if (status != 0 && errno == EINVAL && lstat(target.c_str(), &present) != 0)     // a filesystem without NOREPLACE
+        status = ::rename(path.c_str(), target.c_str());
+    if (status != 0) {
         const int error = errno;
         unlink(infoPath.c_str());
         return error;
@@ -232,6 +240,7 @@ Outcome moveToTrash(const std::string& path, std::string* trashedPath)
 {
     const std::string name = PathBar::baseName(path);
     if (FileOps::isProtected(path)) return {false, "\"" + path + "\" is a system folder and can't be moved to the Trash."};
+    if (WebDav::isRemote(path)) return {false, "The server has no Trash."};
     if (contains(path)) return {false, "\"" + name + "\" is already in the Trash."};
 
     ensureExists();

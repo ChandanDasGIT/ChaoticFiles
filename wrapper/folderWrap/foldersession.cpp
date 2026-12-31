@@ -10,6 +10,7 @@
 #include "search/filesearch.h"
 #include "settingscontroller.h"
 #include "trash/trash.h"
+#include "webdav/webdav.h"
 
 #include <QClipboard>
 #include <QDesktopServices>
@@ -62,8 +63,10 @@ QString FolderSession::path() const { return qs(m_tab->history.current()); }
 bool FolderSession::canGoUp() const
 {
     const std::string& path = m_tab->history.current();
-    return path != "/" && !PathBar::isVirtual(path);
+    return !PathBar::isTop(path) && !PathBar::isVirtual(path);
 }
+
+bool FolderSession::canSearchInside() const { return !WebDav::isRemote(m_tab->history.current()); }
 
 bool FolderSession::isTrash() const
 {
@@ -109,9 +112,8 @@ QString FolderSession::currentPath() const
     return row >= 0 ? qs(m_tab->view.at(row).path) : QString();
 }
 
-QVariantMap FolderSession::currentItem() const
+QVariantMap FolderSession::itemAt(int row) const
 {
-    const int row = currentRow();
     if (row < 0) return {};
     const Entry& entry = m_tab->view.at(row);
     return {
@@ -153,9 +155,17 @@ void FolderSession::load(const std::string& focusName)
     m_searching = false;
     m_stale = false;
     m_loading = true;
-    emit stateChanged();
-
     const std::string path = m_tab->history.current();
+    const bool changing = changingFolder();
+    if (changing) {
+        m_shownPath.clear();
+        m_model.beginChange();
+        m_tab->view.clear();
+        m_model.endChange();
+    }
+    emit stateChanged();
+    if (changing) emit selectionChanged();
+
     m_lister.start(path, m_tab->view.sort(), [this, generation, focusName](ListResult result) {
         // the lister's thread: the work moves to the UI thread, and is dropped if this object is gone
         auto shared = std::make_shared<ListResult>(std::move(result));
@@ -306,6 +316,11 @@ void FolderSession::openRow(int row)
     }
 }
 
+void FolderSession::rememberOpened(int row)
+{
+    if (row >= 0 && row < m_tab->view.count()) RecentFiles::add(m_tab->view.at(row).path);
+}
+
 void FolderSession::openCurrent()
 {
     openRow(currentRow());
@@ -363,6 +378,11 @@ void FolderSession::typeAhead(const QString& text)
 
     const int row = m_tab->view.findTyped(m_typed.toStdString(), currentRow());
     if (row >= 0) moveCurrentTo(row, false);
+}
+
+QVariantMap FolderSession::sameKindItem(int step) const
+{
+    return itemAt(m_tab->view.findSameKind(currentRow(), step));
 }
 
 bool FolderSession::stepToSameKind(int step)
@@ -546,7 +566,8 @@ void FolderSession::selectRows(const QVariantList& rows, bool add)
 
 void FolderSession::copyPaths()
 {
-    const QStringList paths = selectedPaths();
+    QStringList paths = selectedPaths();
+    for (QString& path : paths) path = qs(PathBar::shareable(path.toStdString()));
     QGuiApplication::clipboard()->setText(paths.join(QLatin1Char('\n')));
     emit message(paths.size() == 1 ? QStringLiteral("Path copied.") : QStringLiteral("%1 paths copied.").arg(paths.size()));
 }

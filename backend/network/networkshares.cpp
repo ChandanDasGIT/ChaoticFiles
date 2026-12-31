@@ -1,6 +1,7 @@
 #include "network/networkshares.h"
 
 #include "process/process.h"
+#include "webdav/webdav.h"
 
 #include <cstdlib>
 #include <dirent.h>
@@ -68,6 +69,11 @@ std::string mountsFolder()
     return (runtime && *runtime ? std::string(runtime) : "/run/user/" + std::to_string(getuid())) + "/gvfs";
 }
 
+bool isOnServer(const std::string& path)
+{
+    return path.starts_with(mountsFolder() + "/");
+}
+
 NetworkShare parseMountName(const std::string& folderName)
 {
     NetworkShare share;
@@ -94,6 +100,9 @@ NetworkShare parseMountName(const std::string& folderName)
 std::vector<NetworkShare> list()
 {
     std::vector<NetworkShare> shares;
+#ifdef __ANDROID__
+    for (const WebDav::Server& server : WebDav::servers()) shares.push_back({server.name, server.path, server.uri});
+#endif
     DIR* dir = opendir(mountsFolder().c_str());
     if (!dir) return shares;
     while (dirent* item = readdir(dir)) {
@@ -102,6 +111,15 @@ std::vector<NetworkShare> list()
     }
     closedir(dir);
     return shares;
+}
+
+std::string exampleAddress()
+{
+#ifdef __ANDROID__
+    return "https://server/folder";
+#else
+    return "smb://nas/share or sftp://user@server";
+#endif
 }
 
 std::string normalizeAddress(const std::string& address)
@@ -116,7 +134,12 @@ std::string normalizeAddress(const std::string& address)
     // gio "connects" to a web address without asking the server, so these mean WebDAV
     if (isScheme(text, "https")) return "davs" + text.substr(5);
     if (isScheme(text, "http")) return "dav" + text.substr(4);
-    return text.find("://") == std::string::npos ? "smb://" + text : text;
+#ifdef __ANDROID__
+    const std::string usual = "davs://";
+#else
+    const std::string usual = "smb://";
+#endif
+    return text.find("://") == std::string::npos ? usual + text : text;
 }
 
 std::string loginAnswers(const std::string& uri, const std::string& user, const std::string& password)
@@ -130,6 +153,9 @@ std::string loginAnswers(const std::string& uri, const std::string& user, const 
 Outcome connect(const std::string& uri, const std::string& user, const std::string& password,
                 const std::function<bool()>& cancelled)
 {
+#ifdef __ANDROID__
+    return WebDav::connect(uri, user, password, cancelled);
+#endif
     if (Process::findProgram("gio").empty()) return {false, "gio is not installed, so network folders can't be opened."};
 
     std::vector<std::string> command {"gio", "mount"};
@@ -150,6 +176,9 @@ Outcome connect(const std::string& uri, const std::string& user, const std::stri
 
 Outcome disconnect(const std::string& uri)
 {
+#ifdef __ANDROID__
+    return WebDav::disconnect(uri);
+#endif
     const auto result = Process::run({"gio", "mount", "-u", uri});
     if (result.exitCode != 0) return {false, lastLine(result.errors)};
     return {};

@@ -3,6 +3,9 @@
 #include "albumart/albumart.h"
 #include "preview/pdfpages.h"
 #include "thumbnails/thumbnails.h"
+#ifdef Q_OS_ANDROID
+#include "androidmedia.h"
+#endif
 
 #include <QImage>
 #include <QQuickTextureFactory>
@@ -44,7 +47,11 @@ public:
 private:
     QImage page() const
     {
+#ifdef Q_OS_ANDROID
+        return AndroidMedia::pdfPage(QString::fromStdString(m_path), m_page, m_size);
+#else
         return fromBytes(PdfPages::picture(m_path, m_page, m_size.width(), m_size.height(), [this] { return m_cancelled.load(); }));
+#endif
     }
 
     QImage cover() const
@@ -55,11 +62,15 @@ private:
         const QImage beside = file.empty() ? QImage() : QImage(QString::fromStdString(file));
         if (!beside.isNull()) return beside;
 
+#ifdef Q_OS_ANDROID
+        return AndroidMedia::cover(QString::fromStdString(m_path));
+#else
         QTemporaryDir folder;
         const QString output = folder.filePath(QStringLiteral("cover.png"));
         const bool made = folder.isValid() && Thumbnails::generate(m_path, "audio", output.toStdString(), kCoverSize,
                                                                    [this] { return m_cancelled.load(); });
         return made ? QImage(output) : QImage();
+#endif
     }
 
     QString m_kind;

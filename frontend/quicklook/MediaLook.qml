@@ -9,6 +9,10 @@ Item {
     property string path: ""
     property bool isVideo: false
     property real volume: 1
+    property bool active: true               // the phone sets it to false for a file that is only sliding by
+    property bool volumeAbove: false         // the volume in a row of its own, where there is little width
+    property string still: ""                // shown until the video itself is there
+    readonly property bool dragging: seek.pressed || loudness.pressed
     signal volumePicked(real volume)
 
     readonly property bool failed: player.error !== MediaPlayer.NoError
@@ -16,16 +20,19 @@ Item {
 
     MediaPlayer {
         id: player
-        source: root.path === "" ? "" : PreviewController.fileUrl(root.path)
+        source: root.path === "" || !root.active ? "" : PreviewController.fileUrl(root.path)
         videoOutput: video
         audioOutput: AudioOutput { volume: root.volume }
-        onSourceChanged: if (root.path !== "") play()
+        onSourceChanged: if (root.path !== "" && root.active) play()
     }
+
+    onActiveChanged: { awake = true; idle.restart() }
 
     HoverHandler {
         margin: Theme.quickLookMargin
         onPointChanged: { root.awake = true; idle.restart() }
     }
+    TapHandler { onTapped: { root.awake = true; idle.restart() } }
     Timer {
         id: idle
         interval: Theme.quickLookIdleMs
@@ -45,6 +52,13 @@ Item {
             id: video
             anchors.fill: parent
             visible: root.isVideo && !root.failed
+        }
+        Image {
+            anchors.fill: parent
+            visible: root.isVideo && !root.failed && player.position === 0
+            asynchronous: true
+            fillMode: Image.PreserveAspectFit
+            source: root.still
         }
         Image {
             id: cover
@@ -79,69 +93,86 @@ Item {
         }
     }
 
-    Row {
+    Item {
         id: controls
         objectName: "controls"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         width: Math.min(parent.width, Theme.quickLookControlsWidth)
-        height: Theme.quickLookControlsHeight
-        spacing: Theme.quickLookCaptionGap
+        height: root.volumeAbove ? 2 * Theme.quickLookControlsHeight + Theme.quickLookCaptionGap : Theme.quickLookControlsHeight
         visible: !root.failed
-        opacity: !root.isVideo || root.awake || seek.pressed || loudness.pressed ? 1 : 0
+        opacity: !root.isVideo || root.awake || root.dragging ? 1 : 0
 
-        Rectangle {
-            id: playButton
-            objectName: "play"
-            width: Theme.toolbarButtonSize
-            height: Theme.toolbarButtonSize
-            anchors.verticalCenter: parent.verticalCenter
-            radius: Theme.controlRadius
-            color: playArea.containsMouse ? Theme.quickLookHoverBg : "transparent"
+        Row {
+            id: playing
+            anchors.bottom: parent.bottom
+            width: root.volumeAbove ? parent.width : parent.width - volumeRow.width - spacing
+            height: Theme.quickLookControlsHeight
+            spacing: Theme.quickLookCaptionGap
+
+            Rectangle {
+                id: playButton
+                objectName: "play"
+                width: Theme.toolbarButtonSize
+                height: Theme.toolbarButtonSize
+                anchors.verticalCenter: parent.verticalCenter
+                radius: Theme.controlRadius
+                color: playArea.containsMouse ? Theme.quickLookHoverBg : "transparent"
+                Text {
+                    anchors.centerIn: parent
+                    text: player.playing ? Icons.pause : Icons.play
+                    font.family: Icons.fontFamily
+                    font.pixelSize: Theme.iconSize
+                    color: Theme.quickLookText
+                }
+                MouseArea {
+                    id: playArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: player.playing ? player.pause() : player.play()
+                }
+            }
+            MediaSlider {
+                id: seek
+                objectName: "seek"
+                width: playing.width - playButton.width - clock.width - 2 * playing.spacing
+                enabled: player.seekable
+                to: Math.max(1, player.duration)
+                onMoved: player.position = value
+                Binding on value { when: !seek.pressed; value: player.position; restoreMode: Binding.RestoreNone }
+            }
             Text {
-                anchors.centerIn: parent
-                text: player.playing ? Icons.pause : Icons.play
+                id: clock
+                anchors.verticalCenter: parent.verticalCenter
+                text: PreviewController.clockText(player.position) + " / " + PreviewController.clockText(player.duration)
+                font.pixelSize: Theme.smallFontSize
+                color: Theme.quickLookMuted
+            }
+        }
+        Row {
+            id: volumeRow
+            x: root.volumeAbove ? 0 : parent.width - width
+            y: root.volumeAbove ? 0 : parent.height - height
+            height: Theme.quickLookControlsHeight
+            spacing: Theme.quickLookCaptionGap
+
+            Text {
+                id: speaker
+                anchors.verticalCenter: parent.verticalCenter
+                width: root.volumeAbove ? playButton.width : implicitWidth
+                horizontalAlignment: Text.AlignHCenter
+                text: Icons.volume
                 font.family: Icons.fontFamily
                 font.pixelSize: Theme.iconSize
-                color: Theme.quickLookText
+                color: Theme.quickLookMuted
             }
-            MouseArea {
-                id: playArea
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: player.playing ? player.pause() : player.play()
+            MediaSlider {
+                id: loudness
+                objectName: "loudness"
+                width: root.volumeAbove ? seek.width : Theme.quickLookVolumeWidth
+                onMoved: root.volumePicked(value)
+                Binding on value { when: !loudness.pressed; value: root.volume; restoreMode: Binding.RestoreNone }
             }
-        }
-        MediaSlider {
-            id: seek
-            objectName: "seek"
-            width: controls.width - playButton.width - clock.width - speaker.width - loudness.width - 4 * controls.spacing
-            enabled: player.seekable
-            to: Math.max(1, player.duration)
-            onMoved: player.position = value
-            Binding on value { when: !seek.pressed; value: player.position; restoreMode: Binding.RestoreNone }
-        }
-        Text {
-            id: clock
-            anchors.verticalCenter: parent.verticalCenter
-            text: PreviewController.clockText(player.position) + " / " + PreviewController.clockText(player.duration)
-            font.pixelSize: Theme.smallFontSize
-            color: Theme.quickLookMuted
-        }
-        Text {
-            id: speaker
-            anchors.verticalCenter: parent.verticalCenter
-            text: Icons.volume
-            font.family: Icons.fontFamily
-            font.pixelSize: Theme.iconSize
-            color: Theme.quickLookMuted
-        }
-        MediaSlider {
-            id: loudness
-            objectName: "loudness"
-            width: Theme.quickLookVolumeWidth
-            onMoved: root.volumePicked(value)
-            Binding on value { when: !loudness.pressed; value: root.volume; restoreMode: Binding.RestoreNone }
         }
     }
 }

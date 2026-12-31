@@ -17,7 +17,9 @@ bool isVirtual(const std::string& path);
 
 std::string homeDirectory();
 std::string fileUrl(const std::string& path);      // file:///home/me/My%20File
+std::string shareable(const std::string& path);    // as it means something outside this app: a server's file by its address
 std::string normalize(const std::string& path);    // removes "." and ".." and repeated or trailing "/"
+bool isTop(const std::string& path);                // nothing to go up to: "/", the phone's storage, one of its cards or a WebDAV server
 std::string parent(const std::string& path);       // the parent folder; "/" stays "/"
 std::string baseName(const std::string& path);
 std::string tabTitle(const std::string& path);     // "Home", "Trash" and "/" for those folders

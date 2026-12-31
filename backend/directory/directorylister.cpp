@@ -4,6 +4,7 @@
 #include "pathbar/pathbar.h"
 #include "recent/recentfiles.h"
 #include "trash/trash.h"
+#include "webdav/webdav.h"
 
 #include <atomic>
 #include <cerrno>
@@ -103,6 +104,15 @@ ListResult listDirectory(const std::string& path, const SortSettings& sort,
     ListResult result;
     result.path = path;
     result.sort = sort;
+
+    if (WebDav::isRemote(path)) {
+        WebDav::Listing listing = WebDav::list(path, cancelled);
+        result.ok = listing.outcome.ok;
+        result.error = listing.outcome.error;
+        result.entries = std::move(listing.entries);
+        sortEntries(result.entries, sort);
+        return result;
+    }
 
     const int fd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) {

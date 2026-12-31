@@ -16,6 +16,7 @@ class PlacesController : public QObject {
     QML_SINGLETON
 
     Q_PROPERTY(QVariantList places READ places CONSTANT)
+    Q_PROPERTY(QString exampleAddress READ exampleAddress CONSTANT)
     Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY bookmarksChanged)
     Q_PROPERTY(QVariantList drives READ drives NOTIFY drivesChanged)      // [{name, path, kind, device, mounted}]; a phone's device is its mtp:// address
     Q_PROPERTY(QVariantList shares READ shares NOTIFY drivesChanged)      // [{name, path, kind, uri, address, mounted, remembered}]
@@ -24,6 +25,7 @@ public:
     explicit PlacesController(QObject* parent = nullptr);
 
     QVariantList places() const { return m_places; }
+    QString exampleAddress() const;
     QVariantList drives() const { return m_drives; }
     QVariantList shares() const { return m_shares; }
     QVariantList bookmarks() const;

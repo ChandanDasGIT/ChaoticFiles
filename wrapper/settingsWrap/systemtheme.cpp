@@ -1,11 +1,13 @@
 #include "systemtheme.h"
 
+#include <QGuiApplication>
+#include <QStyleHints>
+
+#ifndef Q_OS_ANDROID
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
-#include <QGuiApplication>
-#include <QStyleHints>
 
 namespace {
 
@@ -19,6 +21,7 @@ constexpr uint kPrefersDark = 1;
 constexpr uint kPrefersLight = 2;
 
 } // namespace
+#endif
 
 SystemTheme::SystemTheme(QObject* parent)
     : QObject(parent)
@@ -26,6 +29,7 @@ SystemTheme::SystemTheme(QObject* parent)
     applyQtValue();
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &SystemTheme::applyQtValue);
 
+#ifndef Q_OS_ANDROID
     // its own connection: a portal call on the shared one, before Qt registers the app, makes that registration fail
     QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("systemtheme"));
     bus.connect(kService, kPath, kInterface, QStringLiteral("SettingChanged"), this,
@@ -39,8 +43,10 @@ SystemTheme::SystemTheme(QObject* parent)
         if (!reply.isError()) applyPortalValue(reply.value());
         watcher->deleteLater();
     });
+#endif
 }
 
+#ifndef Q_OS_ANDROID
 void SystemTheme::settingChanged(const QString& group, const QString& key, const QDBusVariant& value)
 {
     if (group == kGroup && key == kKey) applyPortalValue(value.variant());
@@ -56,6 +62,7 @@ void SystemTheme::applyPortalValue(const QVariant& value)
     if (m_portalAnswered) setDark(scheme == kPrefersDark);
     else applyQtValue();
 }
+#endif
 
 void SystemTheme::applyQtValue()
 {

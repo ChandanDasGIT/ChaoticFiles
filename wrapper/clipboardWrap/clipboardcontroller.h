@@ -4,7 +4,7 @@
 #include <QtQml/qqmlregistration.h>
 
 // Cut, copy and paste of files (ClipboardController in QML), in the format other Linux file managers use,
-// so files can be pasted between them.
+// so files can be pasted between them. Android's clipboard can't hold files, so there the app keeps them itself.
 class ClipboardController : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -25,4 +25,8 @@ signals:
 
 private:
     void put(const QStringList& paths, bool cutting);
+#ifdef Q_OS_ANDROID
+    QStringList m_paths;
+    bool m_cutting = false;
+#endif
 };
