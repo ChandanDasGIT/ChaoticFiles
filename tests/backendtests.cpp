@@ -1808,6 +1808,14 @@ static void testWebDav(const fs::path& root)
     WebDav::list(there + "/f");
     CHECK(WebDav::isAtHand(here + "/pics/n.txt", copy) && copy == here + "/pics/n.txt" && !WebDav::isAtHand(there + "/f/g.txt", copy));
     CHECK(WebDav::localCopy(there + "/f/g.txt", copy, {}, {}).ok && WebDav::isAtHand(there + "/f/g.txt", copy) && fs::exists(copy) && fs::path(copy).filename() == "g.txt");
+    // small previews: pictures on the server too, and a file is only downloaded once
+    CHECK(Thumbnails::changedAt(there + "/f/g.txt", "image") && !Thumbnails::changedAt(there + "/f/g.txt", "pdf"));
+    CHECK(!Thumbnails::changedAt(there + "/f/none.png", "image") && Thumbnails::changedAt(here + "/pics/n.txt", "pdf"));
+    CHECK(Thumbnails::source(here + "/pics/n.txt", {}) == here + "/pics/n.txt" && Thumbnails::source(there + "/f/g.txt", {}) == copy);
+    WebDav::clearCopies();
+    CHECK(!fs::exists(copy) && Thumbnails::source(there + "/f/g.txt", {}) == copy && fs::exists(copy));
+    CHECK(std::distance(fs::directory_iterator(fs::path(copy).parent_path()), fs::directory_iterator()) == 1);
+    CHECK(Thumbnails::source(there + "/f/none.png", {}).empty());
     WebDav::clearCopies();
     CHECK(!fs::exists(copy));
 

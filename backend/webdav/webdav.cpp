@@ -487,7 +487,8 @@ Outcome localCopy(const std::string& path, std::string& file, const std::functio
     if (progress) progress(0);
     std::error_code error;
     std::filesystem::create_directories(folder, error);
-    const std::string part = folder + "/.part";
+    static std::atomic<unsigned> count {0};
+    const std::string part = folder + "/.part-" + std::to_string(++count);      // the same file can be wanted twice at once
     const Outcome outcome = download(path, part, [&](std::uint64_t done) {
         if (progress && entry.size > 0) progress(static_cast<double>(done) / static_cast<double>(entry.size));
     }, cancelled);

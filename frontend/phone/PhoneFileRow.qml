@@ -84,7 +84,7 @@ Rectangle {
         Image {
             id: picture
             anchors.fill: parent
-            visible: status === Image.Ready && paintedWidth > 0 && !root.marked
+            visible: status === Image.Ready && implicitWidth > 0 && !root.marked     // an empty one also has a paintedWidth
             asynchronous: true
             sourceSize.width: width * Screen.devicePixelRatio
             sourceSize.height: height * Screen.devicePixelRatio

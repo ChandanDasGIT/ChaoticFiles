@@ -37,7 +37,7 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qtmultimedia
+          modules: qtmultimedia qtimageformats
           cache: true
 
       - name: Work out the version
@@ -119,7 +119,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends ninja-build libegl1 libgl1 libxkbcommon0 libfontconfig1
-          pipx run --spec 'aqtinstall==3.3.*' aqt install-qt linux android 6.11.2 android_arm64_v8a -m qtmultimedia --autodesktop -O "$RUNNER_TEMP/Qt"
+          pipx run --spec 'aqtinstall==3.3.*' aqt install-qt linux android 6.11.2 android_arm64_v8a -m qtmultimedia qtimageformats --autodesktop -O "$RUNNER_TEMP/Qt"
           echo "QT_ANDROID=$RUNNER_TEMP/Qt/6.11.2/android_arm64_v8a" >> "$GITHUB_ENV"
           echo "QT_HOST_PATH=$RUNNER_TEMP/Qt/6.11.2/gcc_64" >> "$GITHUB_ENV"
 

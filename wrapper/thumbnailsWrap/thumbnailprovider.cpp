@@ -17,7 +17,6 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <atomic>
-#include <sys/stat.h>
 
 namespace {
 
@@ -146,9 +145,9 @@ private:
     QImage load()
     {
         const std::string path = m_path.toStdString();
-        struct stat info {};
-        if (stat(path.c_str(), &info) != 0) return {};
-        const QString mtime = QString::number(info.st_mtime);
+        const auto changed = Thumbnails::changedAt(path, m_kind.toStdString());
+        if (!changed) return {};
+        const QString mtime = QString::number(*changed);
 
         const QString cachePath = QString::fromStdString(Thumbnails::cachePath(path));
         QImage cached(cachePath);
@@ -159,7 +158,9 @@ private:
         const QString failPath = QString::fromStdString(Thumbnails::failPath(path));
         if (isAudio && QImage(failPath).text(QStringLiteral("Thumb::MTime")) == mtime) return {};
 
-        QImage image = makeThumbnail(m_kind, m_path, m_cancelled);
+        const std::string source = Thumbnails::source(path, [this] { return m_cancelled.load(); });
+        if (source.empty()) return {};
+        QImage image = makeThumbnail(m_kind, QString::fromStdString(source), m_cancelled);
         if (image.isNull()) {
             if (isAudio && !m_cancelled && Thumbnails::canMakeAlbumArt() && Thumbnails::ensureCacheFolder()) {
                 QImage note(1, 1, QImage::Format_ARGB32);

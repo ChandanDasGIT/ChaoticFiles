@@ -4,6 +4,7 @@
 #include "hashing/hashing.h"
 #include "pathbar/pathbar.h"
 #include "process/process.h"
+#include "webdav/webdav.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -48,6 +49,24 @@ bool ensureCacheFolder()
     if (error) return false;
     for (const char* folder : {"", "/large", "/fail", "/fail/chaoticfiles"}) chmod((cacheRoot() + folder).c_str(), 0700);
     return true;
+}
+
+std::optional<std::int64_t> changedAt(const std::string& path, const std::string& kind)
+{
+    if (WebDav::isRemote(path)) {
+        Entry entry;
+        if (kind != "image" || !WebDav::known(path, entry) || entry.modified <= 0) return std::nullopt;
+        return entry.modified;
+    }
+    struct stat info {};
+    if (stat(path.c_str(), &info) != 0) return std::nullopt;
+    return info.st_mtime;
+}
+
+std::string source(const std::string& path, const std::function<bool()>& cancelled)
+{
+    std::string file;
+    return WebDav::localCopy(path, file, {}, cancelled).ok ? file : std::string();
 }
 
 bool canMakeAlbumArt()

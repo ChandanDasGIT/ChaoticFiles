@@ -169,6 +169,13 @@ restore_tree() {   # restore_tree <folder in AppDir> <same folder in Qt>
 restore_tree "$APPDIR/usr/plugins" "$QT_PLUGINS"
 restore_tree "$APPDIR/usr/qml" "$QT_QML"
 
+for format in jpeg gif svg webp tiff; do
+  if [ ! -f "$APPDIR/usr/plugins/imageformats/libq$format.so" ]; then
+    echo "The app cannot show $format pictures: Qt's module for them is missing." >&2
+    exit 1
+  fi
+done
+
 # Qt finds its plugins and QML modules through this file, not through environment variables, because
 # every app this one opens inherits its environment.
 cat > "$APPDIR/usr/bin/qt.conf" <<'EOF'

@@ -25,6 +25,13 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 "$TOOLS/zipalign" -f -P 16 4 "$BUILD/android-build/appChaoticFiles.apk" "$work/aligned.apk"
 
+for format in jpeg gif svg webp tiff; do
+  if ! unzip -Z1 "$work/aligned.apk" | grep -c "imageformats_q${format}_" > /dev/null; then
+    echo "The app cannot show $format pictures: Qt's module for them is missing." >&2
+    exit 1
+  fi
+done
+
 built="$("$TOOLS/aapt2" dump badging "$work/aligned.apk" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")"
 if [ "$built" != "$VERSION" ]; then
   echo "The app is version $built, not $VERSION: change it in CMakeLists.txt." >&2
