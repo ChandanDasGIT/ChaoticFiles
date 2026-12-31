@@ -187,10 +187,9 @@ TransferResult Transfer::run()
     return m_result;
 }
 
-Transfer::Decision Transfer::resolveConflict(const std::string& source, std::string& target)
+Transfer::Decision Transfer::resolveConflict(const std::string& source, std::string& target, bool exists)
 {
-    struct stat existing {};
-    if (lstat(target.c_str(), &existing) != 0) return Decision::Write;
+    if (!exists) return Decision::Write;
 
     // the same item: a copy gets a new name beside it, and a move has nothing to do
     if (source == target) {
@@ -245,7 +244,7 @@ bool Transfer::processItem(const std::string& source, const std::string& request
         return complete;
     }
 
-    const Decision decision = resolveConflict(source, target);
+    const Decision decision = resolveConflict(source, target, exists);
     if (decision == Decision::Stop) return false;
     if (decision == Decision::Skip) {
         std::uint64_t bytes = 0, files = 0;

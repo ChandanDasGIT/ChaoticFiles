@@ -73,7 +73,7 @@ private:
 
     bool shouldStop();
     void report(const std::string& name, bool force = false);
-    Decision resolveConflict(const std::string& source, std::string& target);
+    Decision resolveConflict(const std::string& source, std::string& target, bool exists);
     bool processItem(const std::string& source, const std::string& target, bool topLevel);
     bool copyItem(const std::string& source, const std::string& target, bool overwrite);
     bool copyFolder(const std::string& source, const std::string& target);
