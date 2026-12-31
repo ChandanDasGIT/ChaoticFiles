@@ -22,6 +22,35 @@ std::map<std::string, std::string> fieldsOf(const std::string& text)
     return fields;
 }
 
+bool isScheme(const std::string& uri, const std::string& scheme)
+{
+    return uri.rfind(scheme + "://", 0) == 0;
+}
+
+bool hasUser(const std::string& uri)
+{
+    const auto start = uri.find("://") + 3;
+    return uri.substr(start, uri.find('/', start) - start).find('@') != std::string::npos;
+}
+
+// gvfs escapes the path of a mount name like an address, but its slashes too and its spaces not
+std::string addressPath(const std::string& escaped)
+{
+    std::string path;
+    for (std::size_t i = 0; i < escaped.size(); ++i) {
+        if (escaped.compare(i, 3, "%2F") == 0 || escaped.compare(i, 3, "%2f") == 0) {
+            path += '/';
+            i += 2;
+        } else if (escaped[i] == ' ') {
+            path += "%20";
+        } else {
+            path += escaped[i];
+        }
+    }
+    if (path.empty() || path.back() != '/') path += '/';
+    return path;
+}
+
 std::string lastLine(std::string text)
 {
     while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
@@ -52,8 +81,9 @@ NetworkShare parseMountName(const std::string& folderName)
         share.uri = "smb://" + fields["server"] + "/" + fields["share"];
     } else if (scheme == "sftp" || scheme == "ftp" || scheme == "dav") {
         share.name = fields["host"];
-        share.uri = scheme + "://" + (fields.count("user") ? fields["user"] + "@" : "") + fields["host"]
-                  + (fields.count("port") ? ":" + fields["port"] : "") + "/";
+        const bool secure = scheme == "dav" && fields["ssl"] == "true";
+        share.uri = (secure ? "davs" : scheme) + "://" + (fields.count("user") ? fields["user"] + "@" : "") + fields["host"]
+                  + (fields.count("port") ? ":" + fields["port"] : "") + addressPath(fields["prefix"]);
     } else {
         return share;
     }
@@ -83,7 +113,18 @@ std::string normalizeAddress(const std::string& address)
         text = text.substr(2);
         for (char& c : text) if (c == '\\') c = '/';
     }
+    // gio "connects" to a web address without asking the server, so these mean WebDAV
+    if (isScheme(text, "https")) return "davs" + text.substr(5);
+    if (isScheme(text, "http")) return "dav" + text.substr(4);
     return text.find("://") == std::string::npos ? "smb://" + text : text;
+}
+
+std::string loginAnswers(const std::string& uri, const std::string& user, const std::string& password)
+{
+    if (isScheme(uri, "smb")) return user + "\n\n" + password + "\n";      // user, domain, password
+    const bool asksUser = isScheme(uri, "dav") || isScheme(uri, "davs") || isScheme(uri, "ftp");
+    if (asksUser && !hasUser(uri)) return user + "\n" + password + "\n";
+    return password + "\n";
 }
 
 Outcome connect(const std::string& uri, const std::string& user, const std::string& password,
@@ -95,10 +136,8 @@ Outcome connect(const std::string& uri, const std::string& user, const std::stri
     std::string answers;
     if (user.empty() && password.empty()) {
         command.push_back("-a");                        // anonymous
-    } else if (uri.rfind("smb://", 0) == 0) {
-        answers = user + "\n\n" + password + "\n";      // user, domain, password
     } else {
-        answers = password + "\n";
+        answers = loginAnswers(uri, user, password);
     }
     command.push_back(uri);
 

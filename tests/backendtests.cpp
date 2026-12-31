@@ -1570,11 +1570,26 @@ static void testNetwork()
     const NetworkShare sftp = NetworkShares::parseMountName("sftp:host=server.local,port=2222,user=me");
     CHECK(sftp.name == "server.local" && sftp.uri == "sftp://me@server.local:2222/");
 
+    const auto uriOf = [](const char* name) { return NetworkShares::parseMountName(name).uri; };
+    CHECK(uriOf("dav:host=nas,port=8080,ssl=false,user=me") == "dav://me@nas:8080/");
+    CHECK(uriOf("dav:host=nas,ssl=true,prefix=%2Fremote.php%2Fdav") == "davs://nas/remote.php/dav/");
+    CHECK(uriOf("dav:host=nas,ssl=false,prefix=%2Fmy files") == "dav://nas/my%20files/");
+
+    CHECK(NetworkShares::loginAnswers("dav://nas/", "me", "pw") == "me\npw\n");
+    CHECK(NetworkShares::loginAnswers("davs://nas/a@b", "me", "pw") == "me\npw\n");
+    CHECK(NetworkShares::loginAnswers("dav://me@nas/", "me", "pw") == "pw\n");
+    CHECK(NetworkShares::loginAnswers("ftp://nas", "me", "pw") == "me\npw\n");
+    CHECK(NetworkShares::loginAnswers("sftp://nas/", "me", "pw") == "pw\n");
+    CHECK(NetworkShares::loginAnswers("smb://nas/files", "me", "pw") == "me\n\npw\n");
+
     CHECK(NetworkShares::parseMountName("something-else").uri.empty());
     CHECK(NetworkShares::parseMountName("mtp:host=phone").uri.empty());
 
     CHECK(NetworkShares::normalizeAddress(" nas/files ") == "smb://nas/files");
     CHECK(NetworkShares::normalizeAddress("sftp://me@host") == "sftp://me@host");
+    CHECK(NetworkShares::normalizeAddress(" https://nas:8443/dav ") == "davs://nas:8443/dav");
+    CHECK(NetworkShares::normalizeAddress("http://me@nas/dav") == "dav://me@nas/dav");
+    CHECK(NetworkShares::normalizeAddress("davs://nas/dav") == "davs://nas/dav");
     CHECK(NetworkShares::normalizeAddress("\\\\nas\\files") == "smb://nas/files");
 }
 
