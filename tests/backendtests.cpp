@@ -21,10 +21,15 @@
 #include "hashing/hashing.h"
 #include "navigation/navigationhistory.h"
 #include "network/networkshares.h"
+#include "network/savedservers.h"
 #include "pathbar/pathbar.h"
 #include "permissions/permissions.h"
 #include "phones/phones.h"
 #include "places/places.h"
+#include "preview/mediacontrols.h"
+#include "preview/pdfpages.h"
+#include "preview/previewkind.h"
+#include "preview/textpreview.h"
 #include "process/process.h"
 #include "albumart/albumart.h"
 #include "search/filesearch.h"
@@ -1593,6 +1598,121 @@ static void testNetwork()
     CHECK(NetworkShares::normalizeAddress("\\\\nas\\files") == "smb://nas/files");
 }
 
+static void testSavedServers(const fs::path& root)
+{
+    using namespace SavedServers;
+    const auto share = [](const char* name) { return NetworkShares::parseMountName(name); };
+    const NetworkShare dav = share("dav:host=nas.local,ssl=true,user=me,prefix=%2Fdav");
+    CHECK(isOn("davs://nas.local/dav", dav) && isOn("davs://me@NAS.local/dav/", dav) && isOn("davs://nas.local/dav/a", dav));
+    CHECK(!isOn("davs://you@nas.local/dav", dav) && !isOn("davs://nas.local/dav2", dav) && !isOn("davs://nas.local/", dav));
+    CHECK(!isOn("dav://nas.local/dav", dav) && !isOn("davs://nas.local:8443/dav", dav));
+    CHECK(isOn("smb://nas/files", share("smb-share:server=nas,share=files")));
+    CHECK(isOn("sftp://me@host/home/me", share("sftp:host=host,user=me")));
+    CHECK(isOn("dav://nas/my files", share("dav:host=nas,ssl=false,prefix=%2Fmy files")));
+    CHECK(nameOf("smb://nas/files/a") == "files on nas" && nameOf("davs://me@nas.local:8443/dav") == "nas.local");
+
+    const auto all = entries({dav, share("smb-share:server=nas,share=files")}, {{"davs://nas.local/dav", "me"}, {"sftp://away/", ""}});
+    CHECK(all.size() == 3 && all[0].address == "davs://nas.local/dav" && all[0].path == dav.path && all[1].address.empty());
+    CHECK(all[2].name == "away" && all[2].path.empty() && all[2].address == "sftp://away/");
+
+    // no password here: that would go to the real keyring
+    const char* before = std::getenv("XDG_CONFIG_HOME");
+    const std::string config = before ? before : "";
+    const char* path = std::getenv("PATH");
+    const std::string programs = path ? path : "";
+    setenv("XDG_CONFIG_HOME", (root / "servers").c_str(), 1);
+    setenv("PATH", "/nowhere", 1);
+    CHECK(list().empty());
+    CHECK(remember({"davs://nas/dav", "me"}, "").ok && remember({"sftp://b", ""}, "").ok && remember({"davs://nas/dav", "you"}, "").ok);
+    CHECK((list() == std::vector<SavedServer> {{"davs://nas/dav", "you"}, {"sftp://b", ""}}));
+    CHECK(!remember({"sftp://c", ""}, "secret").ok && !remember({"sftp://c", "a\tb"}, "").ok && list().size() == 2);
+    CHECK(forget("davs://nas/dav").ok && list().size() == 1);
+    setenv("PATH", programs.c_str(), 1);
+    if (before) setenv("XDG_CONFIG_HOME", config.c_str(), 1);
+    else unsetenv("XDG_CONFIG_HOME");
+}
+
+static void testPdfAndMediaPreview()
+{
+    const auto pages = PdfPages::parse("Pages:           2\nPage    1 size:  612 x 792 pts (letter)\nPage    1 rot:   0\n"
+                                       "Page    2 size:  595.28 x 841.89 pts (A4)\nPage    2 rot:   90\nFile size: 9 bytes\n");
+    CHECK(pages.size() == 2 && pages[0].width == 612 && pages[0].height == 792);
+    CHECK(pages[1].width == 841.89 && pages[1].height == 595.28);
+    CHECK(PdfPages::parse("").empty());
+
+    CHECK(MediaControls::steppedVolume(1, 1) == 1 && MediaControls::steppedVolume(1, -1) == 0.95);
+    CHECK(MediaControls::steppedVolume(0.03, -1) == 0 && MediaControls::steppedVolume(0, -3) == 0);
+    CHECK(MediaControls::clockText(187999) == "3:07" && MediaControls::clockText(3787000) == "1:03:07" && MediaControls::clockText(-1) == "0:00");
+}
+
+static void testTextPreview(const fs::path& root)
+{
+    const fs::path file = root / "preview.txt";
+    const auto rowsOf = [&file](const std::string& text) {
+        touch(file, text);
+        TextPreview preview;
+        std::vector<std::string> rows;
+        const Outcome outcome = preview.scan(file.string(), {}, {});
+        if (!outcome.ok) return std::vector<std::string> {"! " + outcome.error};
+        for (std::uint64_t i = 0; i < preview.rowCount(); ++i) rows.push_back(preview.row(i));
+        CHECK(preview.row(preview.rowCount()).empty());
+        return rows;
+    };
+    using Rows = std::vector<std::string>;
+    CHECK(rowsOf("one\n\nthree") == (Rows {"one", "", "three"}));
+    CHECK(rowsOf("one\r\ntwo\r\n") == (Rows {"one", "two"}));
+    CHECK(rowsOf("\xEF\xBB\xBF" "first\n") == (Rows {"first"}));
+    CHECK(rowsOf("caf\xE9\n") == (Rows {"caf\xC3\xA9"}));                 // Latin-1
+    CHECK(rowsOf("") == (Rows {"! This file is empty."}));
+    CHECK(rowsOf(std::string("a\0b", 3)) == (Rows {"! This file is not text."}));
+    CHECK(rowsOf("\xFF\xFEh") == (Rows {"! Text in UTF-16 cannot be shown."}));
+    TextPreview missing;
+    CHECK(!missing.scan((root / "no-such-file").string(), {}, {}).ok && missing.rowCount() == 0);
+
+    // a line too long for one row is cut between letters, and nothing of it is lost
+    std::string longLine = "x";
+    for (int i = 0; i < 10000; ++i) longLine += "\xE2\x82\xAC";
+    const Rows cut = rowsOf(longLine + "\nend\n");
+    std::string joined;
+    for (std::size_t i = 0; i + 1 < cut.size(); ++i) {
+        joined += cut[i];
+        CHECK(cut[i].size() <= 4100 && (static_cast<unsigned char>(cut[i][0]) & 0xC0) != 0x80);
+    }
+    CHECK(joined == longLine && cut.back() == "end" && cut.size() == 9);
+    CHECK(rowsOf(std::string(4096, 'a') + "\nb") == (Rows {std::string(4096, 'a'), "b"}));
+    CHECK(rowsOf(std::string(4096, 'a') + "\r\nb") == (Rows {std::string(4096, 'a'), "b"}));
+
+    // too big to keep in memory: rows come from the disk, also while the rest is still being read
+    std::string big;
+    const auto line = [](std::uint64_t i) { return "line " + std::to_string(i) + (i % 7 ? "" : std::string(200, '.')); };
+    std::uint64_t lines = 0;
+    while (big.size() < 66 * 1024 * 1024) big += line(lines++) + "\n";
+    touch(file, big);
+    TextPreview preview;
+    int reports = 0;
+    CHECK(preview.scan(file.string(), {}, [&] {
+        ++reports;
+        const std::uint64_t last = preview.rowCount() - 1;
+        CHECK(preview.row(last) == line(last) && preview.row(0) == line(0));
+    }).ok);
+    CHECK(reports > 1 && preview.rowCount() == lines);
+    for (const std::uint64_t i : {std::uint64_t(0), std::uint64_t(63), std::uint64_t(64), lines / 2, lines - 1}) CHECK(preview.row(i) == line(i));
+    TextPreview stopped;
+    CHECK(!stopped.scan(file.string(), [] { return true; }, {}).ok);
+    fs::remove(file);
+
+    // the rows a view holds: the same while reading inside them, others near their edge
+    const RowWindow all = TextPreview::extended({}, 500);
+    CHECK(all.first == 0 && all.count == 500 && TextPreview::windowFor(all, 499, 500) == all);
+    const RowWindow start = TextPreview::extended({}, 1000000);
+    CHECK(start.first == 0 && start.count == 20000 && TextPreview::extended(start, 2000000) == start);
+    CHECK(TextPreview::windowFor(start, 0, 1000000) == start && TextPreview::windowFor(start, 17000, 1000000) == start);
+    const RowWindow moved = TextPreview::windowFor(start, 18000, 1000000);
+    CHECK(moved.first == 8000 && moved.count == 20000 && TextPreview::windowFor(moved, 18000, 1000000) == moved);
+    CHECK((TextPreview::windowFor(moved, 9000, 1000000) == RowWindow {0, 20000}));
+    CHECK((TextPreview::windowFor(start, 1000000, 1000000) == RowWindow {980000, 20000}));
+}
+
 static void testMimeTypes(const fs::path& root)
 {
     const fs::path mime = root / "mime-data" / "mime";
@@ -1705,18 +1825,30 @@ static void testTyping()
     CHECK(view.findTyped("fz", fennel) == -1);
     CHECK(view.findTyped("z", 0) == -1);
 
-    // quick look steps from image to image, over anything else, and stops at the ends
+    // quick look steps to the next file of the same kind, over anything else, and stops at the ends
     FolderView pictures;
     std::vector<Entry> files;
     for (const char* name : {"a.png", "b.txt", "c.jpg", "d", "e.webp"}) files.push_back(fileEntry(name));
     pictures.setEntries(std::move(files), {});
     const auto picture = [&pictures](int row) { return row >= 0 ? pictures.at(row).name : std::string(); };
     const int a = pictures.findPrefix("a", 0);
-    CHECK(picture(pictures.findCategory(FileCategory::Image, a, 1)) == "c.jpg");
-    CHECK(picture(pictures.findCategory(FileCategory::Image, a + 2, 1)) == "e.webp");
-    CHECK(picture(pictures.findCategory(FileCategory::Image, a + 4, -1)) == "c.jpg");
-    CHECK(pictures.findCategory(FileCategory::Image, a + 4, 1) == -1);
-    CHECK(pictures.findCategory(FileCategory::Image, a, -1) == -1);
+    CHECK(picture(pictures.findSameKind(a, 1)) == "c.jpg");
+    CHECK(picture(pictures.findSameKind(a + 2, 1)) == "e.webp");
+    CHECK(picture(pictures.findSameKind(a + 4, -1)) == "c.jpg");
+    CHECK(pictures.findSameKind(a + 4, 1) == -1);
+    CHECK(pictures.findSameKind(a, -1) == -1);
+
+    FolderView mixed;
+    files.clear();
+    for (const char* name : {"a.txt", "b.png", "c.cpp", "d.zip", "e.log"}) {
+        files.push_back(fileEntry(name));
+        detectFileType(files.back());
+    }
+    mixed.setEntries(std::move(files), {});
+    CHECK(mixed.findSameKind(0, 1) == 2 && mixed.findSameKind(2, 1) == 4 && mixed.findSameKind(4, -1) == 2);
+    CHECK(mixed.findSameKind(1, 1) == -1 && mixed.findSameKind(3, 1) == -1 && mixed.findSameKind(-1, 1) == -1);
+    CHECK(std::string(previewKindName(previewKind(FileCategory::Code))) == "text");
+    CHECK(std::string(previewKindName(previewKind(FileCategory::Archive))).empty());
 
     // a letter of more than one byte is still one letter
     const int first = view.findPrefix("\xC3\xA9", 0);
@@ -2039,6 +2171,9 @@ int main()
     testShortcuts();
     testDrives();
     testNetwork();
+    testSavedServers(root);
+    testPdfAndMediaPreview();
+    testTextPreview(root);
     testPhones();
     testUpdateWindows(root);
     testAlbumArt(root);
