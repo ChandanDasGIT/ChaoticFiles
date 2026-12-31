@@ -3,6 +3,7 @@
 #include "drives/drives.h"
 #include "foldericons/foldericons.h"
 #include "network/networkshares.h"
+#include "network/savedservers.h"
 #include "pathbar/pathbar.h"
 #include "phones/phones.h"
 #include "places/places.h"
@@ -55,15 +56,18 @@ QVariantList drivesList(const std::vector<Place>& mountedDrives, const std::vect
     return list;
 }
 
-QVariantList sharesList(const std::vector<NetworkShare>& shares)
+QVariantList sharesList(const std::vector<ServerEntry>& servers)
 {
     QVariantList list;
-    for (const NetworkShare& share : shares) {
+    for (const ServerEntry& server : servers) {
         list.append(QVariantMap {
-            {"name", QString::fromStdString(share.name)},
-            {"path", QString::fromStdString(share.path)},
+            {"name", QString::fromStdString(server.name)},
+            {"path", QString::fromStdString(server.path)},
             {"kind", QStringLiteral("network")},
-            {"uri", QString::fromStdString(share.uri)},
+            {"uri", QString::fromStdString(server.uri)},
+            {"address", QString::fromStdString(server.address)},
+            {"mounted", !server.path.empty()},
+            {"remembered", !server.address.empty()},
         });
     }
     return list;
@@ -92,6 +96,7 @@ PlacesController::PlacesController(QObject* parent)
     connect(&m_timer, &QTimer::timeout, this, &PlacesController::updateDrives);
     m_timer.start(kDriveCheckMs);
     updateDrives();
+    connectSavedShares();
 }
 
 QVariantList PlacesController::bookmarks() const
@@ -172,7 +177,7 @@ void PlacesController::updateDrives()
 {
     m_scan.start([this](const BackgroundJob::Handle& handle) {
         QVariantList drives = drivesList(Places::drives(), Drives::unmounted(), Phones::list());
-        QVariantList shares = sharesList(NetworkShares::list());
+        QVariantList shares = sharesList(SavedServers::entries(NetworkShares::list(), SavedServers::list()));
         handle.post([this, drives, shares] {
             QMetaObject::invokeMethod(this, [this, drives, shares] {
                 if (drives == m_drives && shares == m_shares) return;
@@ -214,21 +219,59 @@ void PlacesController::unmount(const QString& device)
     });
 }
 
-void PlacesController::connectShare(const QString& address, const QString& user, const QString& password)
+void PlacesController::connectSavedShares()
 {
-    const std::string uri = NetworkShares::normalizeAddress(address.toStdString());
-    m_action.start([this, uri, user, password](const BackgroundJob::Handle& handle) {
-        const Outcome outcome = NetworkShares::connect(uri, user.toStdString(), password.toStdString(),
-                                                       [&handle] { return handle.cancelled(); });
-        // the share's folder is named by gvfs; find it by its address
-        std::string path;
-        for (const NetworkShare& share : NetworkShares::list())
-            if (share.uri.rfind(uri, 0) == 0 || uri.rfind(share.uri, 0) == 0) path = share.path;
-        handle.post([this, outcome, path] {
-            QMetaObject::invokeMethod(this, [this, outcome, path] {
+    m_reconnect.start([this](const BackgroundJob::Handle& handle) {
+        const std::string failure = SavedServers::connectAll([handle] { return handle.cancelled(); });
+        handle.post([this, failure] {
+            QMetaObject::invokeMethod(this, [this, failure] {
                 updateDrives();
-                emit connectFinished(outcome.ok ? QString() : QString::fromStdString(outcome.error));
-                if (outcome.ok && !path.empty()) emit mounted(QString::fromStdString(path));
+                if (!failure.empty()) emit message(QString::fromStdString(failure));
+            }, Qt::QueuedConnection);
+        });
+    });
+}
+
+void PlacesController::connectShare(const QString& address, const QString& user, const QString& password, bool remember)
+{
+    m_action.start([this, address, user, password, remember](const BackgroundJob::Handle& handle) {
+        const ServerConnection connection = SavedServers::connect(address.toStdString(), user.toStdString(), password.toStdString(),
+                                                                  remember, [&handle] { return handle.cancelled(); });
+        handle.post([this, connection] {
+            QMetaObject::invokeMethod(this, [this, connection] {
+                updateDrives();
+                emit connectFinished(QString::fromStdString(connection.outcome.error));
+                if (!connection.path.empty()) emit mounted(QString::fromStdString(connection.path));
+                if (!connection.notSaved.empty())
+                    emit problem(QStringLiteral("The server was not remembered"), QString::fromStdString(connection.notSaved));
+            }, Qt::QueuedConnection);
+        });
+    });
+}
+
+void PlacesController::connectSavedShare(const QString& address)
+{
+    m_action.start([this, address](const BackgroundJob::Handle& handle) {
+        const ServerConnection connection = SavedServers::connectSaved(address.toStdString(), [&handle] { return handle.cancelled(); });
+        handle.post([this, connection] {
+            QMetaObject::invokeMethod(this, [this, connection] {
+                updateDrives();
+                if (!connection.path.empty()) emit mounted(QString::fromStdString(connection.path));
+                if (!connection.outcome.ok)
+                    emit problem(QStringLiteral("The server was not connected"), QString::fromStdString(connection.outcome.error));
+            }, Qt::QueuedConnection);
+        });
+    });
+}
+
+void PlacesController::forgetShare(const QString& address)
+{
+    m_action.start([this, address](const BackgroundJob::Handle& handle) {
+        const Outcome outcome = SavedServers::forget(address.toStdString());
+        handle.post([this, outcome] {
+            QMetaObject::invokeMethod(this, [this, outcome] {
+                updateDrives();
+                if (!outcome.ok) emit problem(QStringLiteral("Forget Server"), QString::fromStdString(outcome.error));
             }, Qt::QueuedConnection);
         });
     });

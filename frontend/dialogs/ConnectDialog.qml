@@ -1,6 +1,6 @@
 import QtQuick
 
-// Connect to a NAS or server. The password is passed on and never stored.
+// Connect to a NAS or server. The password is only kept, in the keyring, if the server is to be remembered.
 DialogFrame {
     id: root
 
@@ -13,6 +13,7 @@ DialogFrame {
         address.text = ""
         user.text = ""
         password.text = ""
+        remember.checked = false
         open()
         address.forceActiveFocus()
     }
@@ -21,7 +22,7 @@ DialogFrame {
         if (address.text === "" || working) return
         problem = ""
         working = true
-        PlacesController.connectShare(address.text, user.text, password.text)
+        PlacesController.connectShare(address.text, user.text, password.text, remember.checked)
     }
 
     Connections {
@@ -35,6 +36,8 @@ DialogFrame {
 
     component Field: Rectangle {
         id: field
+        readonly property alias input: input
+        property Item next
         property alias text: input.text
         property alias echoMode: input.echoMode
         property string hint: ""
@@ -58,6 +61,7 @@ DialogFrame {
             color: Theme.text
             selectionColor: Theme.selectionBg
             selectedTextColor: Theme.text
+            KeyNavigation.tab: field.next          // Shift+Tab goes back by itself
             Keys.onReturnPressed: root.accept()
             Keys.onEnterPressed: root.accept()
         }
@@ -89,9 +93,17 @@ DialogFrame {
             font.weight: Font.DemiBold
             color: Theme.text
         }
-        Field { id: address; hint: "smb://nas/share or sftp://user@server" }
-        Field { id: user; hint: "User name (optional)" }
-        Field { id: password; hint: "Password (optional)"; echoMode: TextInput.Password }
+        Field { id: address; hint: "smb://nas/share or sftp://user@server"; next: user.input }
+        Field { id: user; hint: "User name (optional)"; next: password.input }
+        Field { id: password; hint: "Password (optional)"; echoMode: TextInput.Password; next: remember }
+        CheckRow {
+            id: remember
+            text: "Remember this server"
+            KeyNavigation.tab: address.input
+            Keys.onSpacePressed: checked = !checked
+            Keys.onReturnPressed: root.accept()
+            Keys.onEnterPressed: root.accept()
+        }
         Text {
             width: parent.width
             height: Math.ceil(maximumLineCount * problemMetrics.lineSpacing)     // always there: a dialog can't count on growing once open

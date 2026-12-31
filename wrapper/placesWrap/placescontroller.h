@@ -18,7 +18,7 @@ class PlacesController : public QObject {
     Q_PROPERTY(QVariantList places READ places CONSTANT)
     Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY bookmarksChanged)
     Q_PROPERTY(QVariantList drives READ drives NOTIFY drivesChanged)      // [{name, path, kind, device, mounted}]; a phone's device is its mtp:// address
-    Q_PROPERTY(QVariantList shares READ shares NOTIFY drivesChanged)      // [{name, path, kind, uri}]
+    Q_PROPERTY(QVariantList shares READ shares NOTIFY drivesChanged)      // [{name, path, kind, uri, address, mounted, remembered}]
 
 public:
     explicit PlacesController(QObject* parent = nullptr);
@@ -30,7 +30,9 @@ public:
 
     Q_INVOKABLE void mount(const QString& device);
     Q_INVOKABLE void unmount(const QString& device);
-    Q_INVOKABLE void connectShare(const QString& address, const QString& user, const QString& password);
+    Q_INVOKABLE void connectShare(const QString& address, const QString& user, const QString& password, bool remember);
+    Q_INVOKABLE void connectSavedShare(const QString& address);
+    Q_INVOKABLE void forgetShare(const QString& address);
     Q_INVOKABLE void disconnectShare(const QString& uri);
 
     Q_INVOKABLE void addBookmark(const QString& path);
@@ -51,6 +53,7 @@ signals:
 
 private:
     void updateDrives();
+    void connectSavedShares();
     void placeBookmarks(const QStringList& paths, int index);
 
     QVariantList m_places;
@@ -58,6 +61,7 @@ private:
     QVariantList m_shares;
     BackgroundJob m_scan;
     BackgroundJob m_action;
+    BackgroundJob m_reconnect;
     QSettings m_settings;
     QTimer m_timer;
 };

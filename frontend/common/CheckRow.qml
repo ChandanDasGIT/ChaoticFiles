@@ -15,7 +15,7 @@ Row {
         height: Theme.checkBoxSize
         radius: 3
         color: root.checked ? Theme.accentFill : "transparent"
-        border.color: Theme.menuBorder
+        border.color: root.activeFocus ? Theme.accent : Theme.menuBorder
 
         Text {
             anchors.centerIn: parent

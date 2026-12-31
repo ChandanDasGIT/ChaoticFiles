@@ -111,10 +111,14 @@ Rectangle {
                     width: column.width
                     name: modelData.name
                     icon: Icons.forPlace(modelData.kind)
-                    active: root.session?.path === modelData.path
-                    onClicked: root.session.navigate(modelData.path)
-                    onMiddleClicked: TabsController.openInBackground(modelData.path)
-                    onUrlsDropped: (urls) => OperationsController.dropUrls(urls, modelData.path)
+                    dimmed: !modelData.mounted
+                    active: modelData.mounted && root.session?.path === modelData.path
+                    onClicked: {
+                        if (modelData.mounted) root.session.navigate(modelData.path)
+                        else PlacesController.connectSavedShare(modelData.address)
+                    }
+                    onMiddleClicked: if (modelData.mounted) TabsController.openInBackground(modelData.path)
+                    onUrlsDropped: (urls) => { if (modelData.mounted) OperationsController.dropUrls(urls, modelData.path) }
                     onMenuRequested: (sceneX, sceneY) => root.placeMenuRequested(modelData, sceneX, sceneY)
                 }
             }

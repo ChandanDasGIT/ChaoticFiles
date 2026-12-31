@@ -87,7 +87,7 @@ Window {
 
     function showPlaceMenu(place, sceneX, sceneY) {
         const entries = []
-        if (place.kind !== "drive" || place.mounted)
+        if ((place.kind !== "drive" && place.kind !== "network") || place.mounted)
             entries.push({text: "Open in New Tab", icon: Icons.newTab, action: () => TabsController.openInBackground(place.path)})
         if (place.kind === "bookmark")
             entries.push({text: "Unpin", icon: Icons.close, action: () => PlacesController.removeBookmark(place.path)})
@@ -97,8 +97,12 @@ Window {
             entries.push({text: "Unmount", icon: Icons.eject, action: () => PlacesController.unmount(place.device)})
         if (place.kind === "drive" && !place.mounted)
             entries.push({text: "Mount", icon: Icons.drive, action: () => PlacesController.mount(place.device)})
-        if (place.kind === "network")
+        if (place.kind === "network" && !place.mounted)
+            entries.push({text: "Connect", icon: Icons.network, action: () => PlacesController.connectSavedShare(place.address)})
+        if (place.kind === "network" && place.mounted)
             entries.push({text: "Disconnect", icon: Icons.eject, action: () => PlacesController.disconnectShare(place.uri)})
+        if (place.kind === "network" && place.remembered)
+            entries.push({text: "Forget Server", icon: Icons.close, action: () => PlacesController.forgetShare(place.address)})
         if (place.kind === "trash")
             entries.push({text: "Empty Trash…", icon: Icons.trash, action: actions.emptyTrash})
         if (entries.length === 0) return
